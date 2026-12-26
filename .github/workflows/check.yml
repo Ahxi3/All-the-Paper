@@ -25,3 +25,6 @@ jobs:
         run: |
           zsh -n start-mac.command
           .venv/bin/python -c "import sqlite3,sqlite_vec,webview.platforms.cocoa,onnxruntime; c=sqlite3.connect(':memory:'); c.enable_load_extension(True); sqlite_vec.load(c)"
+      - if: runner.os == 'macOS'
+        timeout-minutes: 3
+        run: .venv/bin/python -X utf8 smoke_desktop.py
