@@ -1,12 +1,12 @@
 """Resolve public scholarly identifiers to publication records and CCF venue ranks."""
-from pathlib import Path
 from collections import defaultdict
 from urllib.parse import quote
 from xml.etree import ElementTree
 import datetime,html,json,queue,re,threading,time,unicodedata
 import httpx
 
-catalog=json.loads(Path(__file__).with_name('ccf7.json').read_text(encoding='utf8'))
+from . import ROOT
+catalog=json.loads((ROOT/'data/ccf7.json').read_text(encoding='utf8'))
 AX=r'\d{4}\.\d{4,5}'
 DOI=r'10\.\d{4,9}/[^\s?#]+'
 YEAR=r'(?:19|20)\d{2}'

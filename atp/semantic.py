@@ -1,6 +1,6 @@
 import hashlib,httpx,os,threading
 from pathlib import Path
-ROOT=Path(__file__).resolve().parent
+from . import ROOT
 MODELDIR=ROOT/'models'/'minilm'
 BASE='https://huggingface.co/onnx-community/paraphrase-multilingual-MiniLM-L12-v2-ONNX/resolve/d4c06bf0d7680171ac30042a1387e1fdb7a90021/'
 FILES={'tokenizer.json':'cad551d5600a84242d0973327029452a1e3672ba6313c2a3c3d69c4310e12719','onnx/model_quantized.onnx':'0029fce9c82365d8a2bf20e03a476e84785a872d8d423c8bac0fd0f350df88dc'}

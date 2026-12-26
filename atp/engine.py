@@ -4,7 +4,7 @@ if __name__=='__main__':
     cfg=json.loads(sys.stdin.readline())
     sys.argv=['babeldoc','--files',cfg['file'],'--output',cfg['out'],'--lang-in','en','--lang-out','zh','--openai','--openai-model',cfg['model'],'--openai-base-url',cfg['url'],'--openai-api-key',cfg['key'] or 'local','--qps','3']
     if cfg.get("mode","api")!="api":
-        import subscription as sub
+        from . import subscription as sub
         sub.current=cfg
         sys.argv[-1]="12"
         sys.argv+=['--no-auto-extract-glossary','--pool-max-workers','8']

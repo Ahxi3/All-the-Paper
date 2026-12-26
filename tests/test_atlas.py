@@ -21,7 +21,7 @@ class Atlas(unittest.TestCase):
         tmp=tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
         os.environ['ATP_HOME']=tmp.name
-        import atlas
+        from atp import desktop as atlas
         assert atlas.HOME==Path(tmp.name)
         cls.a=atlas
         cls.api=atlas.Api()
@@ -113,7 +113,7 @@ class Atlas(unittest.TestCase):
         self.assertIn('ATP-all the paper · 1',text)
 
     def test_search(self):
-        import paper_search as search
+        from atp import paper_search as search
         from unittest.mock import Mock
         record=dict(id='https://openalex.org/W1',title='Sample',type='conference-paper',
                     publication_year=2021,cited_by_count=3,doi='10.48550/arxiv.2101.12345',

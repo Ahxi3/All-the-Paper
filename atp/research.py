@@ -2,7 +2,7 @@ import math,re,json,time,threading,datetime as dt,httpx
 from concurrent.futures import ThreadPoolExecutor
 from xml.etree import ElementTree
 from collections import Counter
-from discovery import normalize,title
+from .discovery import normalize,title
 
 ARX=r'\d{4}\.\d{4,5}'
 GATE=threading.Lock()

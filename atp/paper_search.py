@@ -4,7 +4,7 @@ import time
 import threading
 from collections import OrderedDict
 import httpx
-import venues
+from . import venues
 
 LIMIT = 100
 FIELDS = ('id,title,doi,publication_year,publication_date,type,cited_by_count,'

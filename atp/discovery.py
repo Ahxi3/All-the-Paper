@@ -1,6 +1,7 @@
 """Background discovery for the local paper library."""
 from contextlib import contextmanager
-import json, re, threading, time, providers, queue
+import json, re, threading, time, queue
+from . import providers
 
 @contextmanager
 def exclusive(folder, name, wait):
@@ -78,7 +79,7 @@ class Discovery:
         return self.mem
     def run(self):
         try:
-            from personal import Personal
+            from .personal import Personal
             self.mem=Personal(self.home,self.db)
             self.touch()
         except Exception as ex:self.err='本地记忆启动失败 · '+type(ex).__name__+'，请检查网络与模型文件后重启'
@@ -99,7 +100,7 @@ class Discovery:
                 with self.lock:self.seen.discard(i)
                 self.pending.task_done()
     def refresh(self,i):
-        import research as rs
+        from . import research as rs
         self.mem.sync()
         row=self.paper(i)
         with self.db() as c:
@@ -134,7 +135,7 @@ class Discovery:
               from papers p left join research24 r on p.id=r.id""").fetchone()
         return [count,ready,failed,version,self.err]
     def present(self,rows):
-        import research as rs
+        from . import research as rs
 
         with self.db() as c:
             store={r['id']:r for r in c.execute('select * from research24')}

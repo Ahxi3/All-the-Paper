@@ -1,6 +1,6 @@
 """Local cross-session memory. Only scores, never the personal text, leave this component."""
 import re,hashlib,sqlite3,time,threading,uuid,math,json
-from semantic import Encoder
+from .semantic import Encoder
 
 ME=('reader','signals')
 CFG=('reader','control')
@@ -37,7 +37,7 @@ class Personal:
     def write(self,ident,kind,text,**extra):
         self.store.put(ME,ident,dict(kind=kind,text=text.strip()[:500],stamp=extra.pop('stamp',now()),**extra),index=['text'])
     def sync(self):
-        import discovery
+        from . import discovery
         with self.lock:
             cfg=self.config()
             with self.db() as c:

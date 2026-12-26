@@ -8,7 +8,7 @@ import traceback
 def smoke():
     with tempfile.TemporaryDirectory() as root:
         os.environ["ATP_HOME"] = root
-        import atlas as app
+        from atp import desktop as app
 
         demo = app.HOME / "demo.pdf"
         with app.pdf.open() as doc:
@@ -18,7 +18,7 @@ def smoke():
         # Run offline. Do not start the model, network or discovery workers.
         class Demo(app.Api):
             def search_papers(self, query, scope='title', page=1):
-                import venues
+                from atp import venues
                 pub = venues.label('Sample paper','NeurIPS','会议',2021,'','OpenAlex')
                 row = dict(title='Sample paper',year=2021,authors=['Sample'],key='',
                            citations=25,pub=pub,url='https://openalex.org/W1',downloadable=False)

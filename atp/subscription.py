@@ -1,4 +1,5 @@
-import json,threading,providers
+import json,threading
+from . import providers
 current={}
 def run(prompt):
     return providers.cli(current,prompt)

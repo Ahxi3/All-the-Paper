@@ -40,6 +40,8 @@ Windows 数据目录为 `%LOCALAPPDATA%\PaperAtlas`，macOS 为 `~/Library/Appli
 
 ## 开发
 
-安装依赖后在虚拟环境中运行 `python -X utf8 test_atlas.py -v`。测试使用临时数据库和本地模拟 API，无需模型密钥。
+`atp/` 存放 Python 后端，`web/` 存放界面和图谱组件，`data/` 存放 CCF 目录，`tests/` 存放测试。
+
+在项目根目录的虚拟环境中运行 `python -X utf8 -m tests.test_atlas -v`，桌面界面测试运行 `python -X utf8 -m tests.smoke_desktop`。
 
 [AGPL-3.0](LICENSE) · [第三方组件和数据来源](LICENSES.txt)

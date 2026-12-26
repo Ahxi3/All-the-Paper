@@ -3,7 +3,7 @@ import datetime as dt
 import hashlib,json,time,threading,re,math
 from collections import Counter
 from pathlib import Path
-import discovery
+from . import discovery
 
 def initial(db):
     with db() as c:

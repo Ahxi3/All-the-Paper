@@ -1,8 +1,9 @@
 """User-triggered MCP installation and client paths."""
 import json,os,shutil,subprocess,time
 from pathlib import Path
-from providers import PYTHON,FLAGS,command,locate
-SCRIPT=str(Path(__file__).with_name('atlas_mcp.py').resolve())
+from . import ROOT
+from .providers import PYTHON,FLAGS,command,locate
+SCRIPT=str(ROOT/'atlas_mcp.py')
 def manifest():
     return json.dumps({'mcpServers':{'atp-all-the-paper':{'command':PYTHON,'args':['-X','utf8',SCRIPT]}}},ensure_ascii=False,indent=2)
 def install(name,path=''):
