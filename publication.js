@@ -28,6 +28,7 @@ function applyPublications(map){
   if(el.innerHTML!==next)el.innerHTML=next
  })
  if($('pubFilter'))filterNodes()
+ refreshVenueLights()
 }
 function filterNodes(){
  let group=$('pubFilter').value

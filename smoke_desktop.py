@@ -49,6 +49,15 @@ def smoke():
                 check('!!document.getElementById("bd-topics")')
                 check('!!document.querySelector("#map canvas,#map .mapFallback")')
                 print("WebGL graph", win.evaluate_js('!!document.querySelector("#map canvas")'))
+                check("""(()=>{
+                    const key=data.rows[0].id, saved=data.published
+                    const values=['A','','B','C'].map(level=>{
+                        data.published=level?{[key]:{level}}:{}
+                        return venueMark(nodes[key]).light.intensity
+                    })
+                    data.published=saved
+                    return values.every((v,i)=>!i||v<values[i-1])
+                })()""")
                 win.evaluate_js("settingsPage('tone');void 0")
                 check('document.querySelectorAll(".tone").length===4')
                 win.evaluate_js("$('dlg').close();go(3);void 0")

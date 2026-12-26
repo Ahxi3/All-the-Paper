@@ -156,9 +156,40 @@ function arrange(){
  }
  yearList=[...new Set(Object.values(nodes).map(n=>n.year).filter(y=>y>=1900&&y<=new Date().getFullYear()))].sort((a,b)=>a-b)
 }
+// Rank affects the node's light, not its position, topic hue or hit radius.
+const venueLights={
+ A:{intensity:1.42,halo:1.85},
+ neutral:{intensity:1.03,halo:1.03},
+ B:{intensity:.78,halo:.68},
+ C:{intensity:.46,halo:.32}
+}
+function venueMark(n){
+ const level=venueData(pubNode(n))?.level
+ return {
+  light:venueLights[level]||venueLights.neutral,
+  label:(level?'CCF-'+level+' · ':'')+labelFor(n)
+ }
+}
+function refreshVenueLights(){
+ if(!scene||!$('board'))return
+ const m=scene.core.model
+ if(!m)return
+ let changed=false
+ m.base.nodes.forEach(({id},i)=>{
+  const p=m.layout.nodes.get(id),n=nodes[id]
+  if(!p||!n)return
+  const mark=venueMark(n)
+  if(p.venueLight===mark.light&&m.specs[i].label===mark.label)return
+  p.venueLight=mark.light
+  m.specs[i].label=mark.label
+  changed=true
+ })
+ if(changed)scene.core.invalidate()
+}
 function themeLayout(input,opts){
  const layout=groupedLayout(input,opts)
  for(const [id,p] of layout.nodes){
+   if(nodes[id])p.venueLight=venueMark(nodes[id]).light
    if(!nodes[id]?.isolated||nodes[id].highlighted)continue
    const distance=Math.hypot(p.x,p.z)/(layout.radii[p.layer]||1)
    const t=Math.min(1,distance/.94)
@@ -269,9 +300,7 @@ function renderGraph(){
     const importance=x.local?.79+Math.min(.21,x.degree*.024):x.layer==='rec'?.63+Math.min(.29,x.degree*.13):.23+Math.min(.37,.065*x.degree)
     let groups={kind:x.layer}
     if(themed)groups.topic='t'+(themeMap[x.id]||0)
-    let label=labelFor(x)
-    const level=venueData(pubNode(x))?.level
-    if(level)label='CCF-'+level+' · '+label
+    const label=venueMark(x).label
     return {id:x.id,label,layer:x.layer,groups,importance:spot.size?(spot.has(x.id)?1:.09):importance}
   })
   s.renderer.bloom.enabled=false
@@ -287,6 +316,7 @@ function renderGraph(){
   fit()
   s.ready().then(()=>{if(scene!==s)return
    currentIds=s.core?.model?.base?.nodes?.map(n=>n.id)||specs.map(n=>n.id)
+   refreshVenueLights()
    paintOrbit(s,spot)
   })
  }catch(x){map.innerHTML='<div class="mapFallback">'+nodeButtons()+'</div>';msg(x.message)}
