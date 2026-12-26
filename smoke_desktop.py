@@ -58,6 +58,18 @@ def smoke():
                     data.published=saved
                     return values.every((v,i)=>!i||v<values[i-1])
                 })()""")
+                check("""(()=>{
+                    const key=data.rows[0].id, saved=data.published
+                    applyPublications({[key]:{level:'B'}})
+                    const b=document.querySelector('#gradeKey [data-grade=B]')
+                    b.click()
+                    const ok=b.textContent.trim()==='B 1'&&gradeFocus==='B'&&b.getAttribute('aria-pressed')==='true'
+                    window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))
+                    const reset=!gradeFocus
+                    b.click()
+                    applyPublications(saved)
+                    return ok&&reset&&!gradeFocus&&document.querySelector('#gradeKey [data-grade=B]').disabled
+                })()""")
                 win.evaluate_js("settingsPage('tone');void 0")
                 check('document.querySelectorAll(".tone").length===4')
                 win.evaluate_js("$('dlg').close();go(3);void 0")

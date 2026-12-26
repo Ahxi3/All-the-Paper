@@ -8,6 +8,16 @@
 #legend,#cmdBar,#timeline{display:flex;align-items:center;justify-content:center;position:absolute;left:var(--axis);transform:translateX(-50%);background:rgba(13,25,43,.9);border:1px solid #293b53;border-radius:14px;box-shadow:0 5px 22px #02081240;backdrop-filter:blur(15px);white-space:nowrap}
 #legend{top:18px;gap:3px;padding:4px}
 #legend button,#cmdBar button,.ideaNav button,.cardLine button,.ideaActions button,.topicRows button,.floatCard .readAgain,.ideaPapers button,.floatCard .blankRead{display:flex;gap:6px;align-items:center;background:transparent;border:0;color:#aabdd3;font-size:12px;padding:7px 11px}
+#gradeKey{display:flex;align-items:center;gap:2px;border-left:1px solid var(--line);padding-left:10px;margin-left:4px;color:var(--muted);font-size:11px}
+#legend #gradeKey button{gap:5px;padding:7px 8px;color:var(--fg);font-variant-numeric:tabular-nums}
+#legend #gradeKey button:disabled{opacity:.42}
+#legend #gradeKey button:is([aria-pressed=true],:enabled:hover){background:var(--active);color:var(--accent)}
+#gradeKey i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.75}
+#gradeKey svg{width:18px;height:18px;margin:-2px;fill:var(--muted)}
+#gradeKey [data-grade=A] svg{fill:#ffe582;filter:drop-shadow(0 0 3px #ffb52980)}
+#gradeKey [data-grade=B] svg{fill:#72b9ff}
+body[data-tone=dawn] #gradeKey [data-grade=A] svg{fill:#ce7000}
+body[data-tone=dawn] #gradeKey [data-grade=B] svg{fill:#125aab}
 #legend button .dot{margin:0}
 #cmdBar{bottom:17px;padding:5px;gap:2px;z-index:5}
 #cmdBar button{padding:8px 11px}

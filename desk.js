@@ -126,7 +126,8 @@ function changeYear(idx){
 }
 function boardKeys(evt){
  if(tab!==0||!$('board')||$('dlg').open||evt.key!=='Escape')return
- if(cleanView)toggleClean()
+ if(gradeFocus)focusGrade('')
+ else if(cleanView)toggleClean()
  else if(ideaOpen)toggleIdea()
  else if(timeOpen)toggleTimeline()
  else if(chosenTheme){chosenTheme='';redrawBoard()}
@@ -163,14 +164,42 @@ const venueLights={
  B:{intensity:.78,halo:.68},
  C:{intensity:.46,halo:.32}
 }
-function venueMark(n){
+const gradePaths={
+ A:'M0 -9 L2.5 -3.4 8.6 -2.8 4 1.3 5.3 7.3 0 4.2 -5.3 7.3 -4 1.3 -8.6 -2.8 -2.5 -3.4 Z',
+ B:'M-4.6 -4.6 H4.6 V4.6 H-4.6 Z',
+ C:'M0 -6.5 L6 4.5 H-6 Z'
+}
+let gradeFocus=''
+function gradeOf(n){
  const level=venueData(pubNode(n))?.level
+ return /^[ABC]$/.test(level)?level:'neutral'
+}
+function updateGradeKey(){
+ const key=$('gradeKey')
+ if(!key)return
+ const counts={A:0,neutral:0,B:0,C:0}
+ for(const n of graphItems){n.grade=gradeOf(n);counts[n.grade]++}
+ if(!counts[gradeFocus])gradeFocus=''
+ key.innerHTML='CCF'+Object.entries(counts).map(([k,count])=>{
+   const label=k==='neutral'?'未评级':k
+   const icon=gradePaths[k]?`<svg aria-hidden="true" viewBox="-10 -10 20 20"><path d="${gradePaths[k]}"/></svg>`:'<i aria-hidden="true"></i>'
+   return `<button data-grade="${k}" aria-pressed="${gradeFocus===k}" ${count?'':'disabled'} onclick="focusGrade('${k}')">${icon}${label} ${count}</button>`
+ }).join('')
+}
+function focusGrade(k){
+ gradeFocus=gradeFocus===k?'':k
+ for(const b of document.querySelectorAll('#gradeKey button'))b.setAttribute('aria-pressed',b.dataset.grade===gradeFocus)
+ scene?.core.invalidate()
+}
+function venueMark(n){
+ const k=gradeOf(n),level=k==='neutral'?'':k
  return {
-  light:venueLights[level]||venueLights.neutral,
+  light:venueLights[k],
   label:(level?'CCF-'+level+' · ':'')+labelFor(n)
  }
 }
 function refreshVenueLights(){
+ updateGradeKey()
  if(!scene||!$('board'))return
  const m=scene.core.model
  if(!m)return
@@ -251,7 +280,7 @@ function nodeHover(info){
  hint(info)
 }
 function disposeBoard(){
- boardToken++;homeRequest++
+ boardToken++;homeRequest++;gradeFocus=''
  clearTimeout(holdRelease);clearTimeout(cutDelay);clearTimeout(boardTimer)
  boardHover='';tipHover=false;waitingBoard=null
  if(scene){scene.dispose();scene=null}
@@ -273,6 +302,11 @@ function renderGraph(){
  if(!keys.includes(heroLayer))heroLayer=keys.includes('lib')?'lib':keys[0]
  $('legend').classList.toggle('themed',!!desk?.options.cluster&&desk.themes.length>1)
  $('legend').innerHTML=keys.map(k=>`<button data-layer="${k}" class="layerChip ${heroLayer===k?'picked':''}" onclick="legendFocus('${k}')"><i class="dot" style="background:${colors[k]}"></i>${names[k]} ${filtered.filter(x=>x.layer===k).length}</button>`).join('')
+ graphItems=filtered
+ if(filtered.length){
+   $('legend').insertAdjacentHTML('beforeend','<div id="gradeKey"></div>')
+   updateGradeKey()
+ }else $('orbits').getContext('2d').clearRect(0,0,$('orbits').width,$('orbits').height)
  if($('yearCount'))$('yearCount').textContent=filtered.length+' 篇'
  if(!filtered.length)return
  let allowed=new Set(filtered.map(n=>n.id))
@@ -281,7 +315,6 @@ function renderGraph(){
  trace=ideaOpen?(desk?.ideas[ideaIndex]?.papers||[]):[]
  const spot=new Set(trace.length?trace:themeIdx<0?[]:filtered.filter(n=>themeMap[n.id]===themeIdx).map(n=>n.id))
  if(themeIdx>=0&&!trace.length)trace=desk.themes[themeIdx].papers
- graphItems=filtered
  try{
   const themed=!!desk?.options.cluster&&desk.themes.length>1
   const group=themed?'topic':'kind'
@@ -321,8 +354,48 @@ function renderGraph(){
   })
  }catch(x){map.innerHTML='<div class="mapFallback">'+nodeButtons()+'</div>';msg(x.message)}
 }
+// Build the glow once per palette, then blit at screen scale even for tiny citations.
+function gradeSprite(k,light){
+ const c=document.createElement('canvas')
+ c.width=c.height=64
+ const g=c.getContext('2d')
+ g.translate(32,32);g.scale(2,2)
+ const shape=new Path2D(gradePaths[k])
+ if(k==='A'){
+   const glow=g.createRadialGradient(0,0,3,0,0,15)
+   glow.addColorStop(0,'#ffca46');glow.addColorStop(.4,'#ffb52280');glow.addColorStop(1,'#ffa00000')
+   g.fillStyle=glow;g.fillRect(-15,-15,30,30)
+   g.strokeStyle=light?'#a95000':'#ffba37'
+   g.fillStyle=light?'#ffce3c':'#fff5bc'
+ }else{
+   g.strokeStyle=light?'#ffffff':'#122239'
+   g.fillStyle=k==='B'?(light?'#125aab':'#72b9ff'):(light?'#657183':'#98a5ba')
+ }
+ g.lineWidth=1.15
+ g.fill(shape);g.stroke(shape)
+ return c
+}
+// Fade a marker as it passes behind a title, without clipping the symbol in half.
+function markerAlpha(labels,p){
+ let alpha=1
+ const box=labels.rects
+ for(const i of labels.drawn){
+   const j=i*4
+   const gap=Math.max(box[j]-p.x,p.x-box[j+2],box[j+1]-p.y,p.y-box[j+3],0)
+   if(gap<6)alpha=Math.min(alpha,1-labels.shown[i]*.9*(1-gap/6))
+ }
+ return alpha
+}
 function paintOrbit(s,spot){
+ const sprites=[false,true].map(light=>Object.fromEntries(['A','B','C'].map(k=>[k,gradeSprite(k,light)])))
  const canvas=$('orbits'),ctx=canvas.getContext('2d')
+ // Ignore dimmed papers when several nodes overlap under the pointer.
+ const pick=s.renderer.pick.bind(s.renderer)
+ s.renderer.pick=(x,y,looks,touch)=>{
+   if(!gradeFocus)return pick(x,y,looks,touch)
+   const matches=looks.nodes.map((item,i)=>nodes[currentIds[i]]?.grade===gradeFocus?item:null)
+   return pick(x,y,{nodes:matches},touch)
+ }
  const render=s.renderer.frame.bind(s.renderer)
  s.renderer.frame=(...args)=>{
   const active=render(...args)
@@ -340,7 +413,17 @@ function paintOrbit(s,spot){
   ctx.clearRect(0,0,w,h)
   const pts={}
   currentIds.forEach((k,i)=>{const p=r.points[i];if(p?.depth>0)pts[k]=p})
-  if(spot.size){
+  const marks=sprites[Number(appearance==='dawn')]
+  if(gradeFocus){
+    ctx.save();ctx.fillStyle=tones[appearance][1];ctx.globalAlpha=.78;ctx.fillRect(0,0,w,h)
+    ctx.globalAlpha=1;ctx.globalCompositeOperation='destination-out'
+    for(const id of currentIds){
+      const p=pts[id]
+      if(!p||!nodes[id]||nodes[id].grade!==gradeFocus)continue
+      ctx.beginPath();ctx.arc(p.x,p.y,Math.max(6,p.radius+2),0,Math.PI*2);ctx.fill()
+    }
+    ctx.restore()
+  }else if(spot.size){
     ctx.save();ctx.fillStyle=appearance==='dawn'?'rgba(242,245,250,.64)':'rgba(5,13,26,.56)';ctx.fillRect(0,0,w,h)
     ctx.globalCompositeOperation='destination-out'
     for(let id of spot){let p=pts[id];if(!p)continue
@@ -351,7 +434,7 @@ function paintOrbit(s,spot){
     ctx.restore()
   }
   const still=boardHover||s.reducedMotion
-  if(trace.length>1&&ideaOpen){
+  if(!gradeFocus&&trace.length>1&&ideaOpen){
     ctx.save();ctx.lineWidth=2.2;ctx.shadowBlur=12;ctx.shadowColor='#77ffe2';ctx.strokeStyle='#83f6d8'
     for(let i=1;i<trace.length;i++){
      const p=pts[trace[i-1]],q=pts[trace[i]];if(!p||!q)continue
@@ -362,11 +445,22 @@ function paintOrbit(s,spot){
   for(let id of currentIds){
     const n=nodes[id],p=pts[id]
     if(!n||!p)continue
+    const grade=n.grade
+    if(gradeFocus&&grade!==gradeFocus)continue
     const b=desk?.books[id],rad=Math.max(6,Math.min(32,p.radius+4))
     function circle(distance,color,stroke,end=1){
       ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=stroke;ctx.arc(p.x,p.y,distance,-Math.PI/2,Math.PI*2*end-Math.PI/2);ctx.stroke()
     }
-    ctx.globalAlpha=n.isolated&&boardHover!==id?(s.core.model.layout.nodes.get(id)?.restAlpha??1):1
+    ctx.globalAlpha=!gradeFocus&&n.isolated&&boardHover!==id?(s.core.model.layout.nodes.get(id)?.restAlpha??1):1
+    if(marks[grade]){
+      const size=Math.max(gradeFocus?44:grade==='A'?28:32,Math.min(52,p.radius*5))
+      ctx.save()
+      if(!gradeFocus)ctx.globalAlpha*=(spot.size&&!spot.has(id) ? .25 : markerAlpha(r.labels,p))
+      if(boardHover&&boardHover!==id)ctx.globalAlpha*=.45
+      ctx.drawImage(marks[grade],p.x-size/2,p.y-size/2,size,size)
+      ctx.restore()
+    }
+    if(gradeFocus)continue
     if(n.local&&b?.pages&&(!spot.size||spot.has(id))){
       circle(rad,'#bce8ff66',2.3);circle(rad,'#b8fff0',2.6,percent(b)/100)
     }
