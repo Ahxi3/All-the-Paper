@@ -111,6 +111,9 @@ def openalex(x):
     if s.get('type') not in ('conference','journal') or s.get('is_suspected_hijacked'):return
     doi=identifier(x.get('doi'))
     url=x.get('id') or ''
+    if re.fullmatch(AX,doi):
+        if loc.get('version')!='publishedVersion' or not loc.get('is_published'):return
+        doi=''
     if not doi and not (re.fullmatch(r'https://openalex.org/W\d+',url) and loc.get('is_published')):return
     k='会议' if s['type']=='conference' or 'conference' in x['type'] else '期刊'
     return label(x.get('title'),s.get('display_name'),k,x.get('publication_year'),doi,'OpenAlex',url=url)
@@ -124,7 +127,7 @@ class Bibliography:
         self.jobs=queue.PriorityQueue()
         self.last={}
         self.revision=0
-        self.http=httpx.Client(timeout=6,follow_redirects=True,headers={'User-Agent':'PaperAtlas/2.5 (academic metadata lookup)'})
+        self.http=httpx.Client(timeout=6,follow_redirects=True,headers={'User-Agent':'ATP-all-the-paper/1 (academic metadata lookup)'})
         with db() as c:
             c.execute('create table if not exists publication25(id text primary key, result text, stamp integer, retry integer)')
             self.cache={k:(json.loads(s),t) for k,s,t in c.execute('select id,result,retry from publication25')}

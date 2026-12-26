@@ -1,0 +1,50 @@
+body .windowBtns{position:fixed;z-index:52;top:0;right:0;display:flex;gap:0;padding:0;border:0;background:var(--bg);border-bottom-left-radius:10px;overflow:hidden}
+body .windowBtns button,body[data-tone] .windowBtns button{border:0;border-radius:0;width:44px;height:32px;background:transparent;color:var(--fg);font:17px/1 "Segoe UI",sans-serif;padding:0}
+body[data-tone] .windowBtns button:hover{background:var(--active)}
+body[data-tone] .windowBtns button:last-child:hover{background:#cf394d;color:white}
+body #widgets{top:36px;padding-top:7px}
+body #studio{padding-top:32px}
+body .reader:has(#studio[hidden]) .tools{padding-right:145px}
+body #content>.center{margin-top:45px}
+.brand{display:block;text-align:center;margin-top:18px;font-size:11px}
+#searchPane{height:100%;display:flex;flex-direction:column;min-height:0}
+#searchTop,#searchHits{width:min(1050px,92%);margin:0 auto}
+#searchTop{padding-top:35px}
+#searchTop h2{margin:0 0 16px;letter-spacing:.5px}
+#paperForm{display:flex;align-items:center;gap:12px;background:var(--surface);padding:6px 7px 6px 17px;border:1px solid var(--line);border-radius:14px}
+#paperForm:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 8%,transparent)}
+#paperForm svg{color:var(--muted)}
+#searchPane #paperForm input,#searchPane #paperForm select{border:none;background:transparent;color:var(--fg);outline:none}
+#paperForm input{min-width:0;flex:1;font-size:16px;padding:10px 0}
+#paperForm input::placeholder{color:var(--muted)}
+#paperForm button{min-width:95px;font-weight:600}
+#searchPane #paperForm select{border-left:1px solid var(--line);border-radius:0;color:var(--muted);font-size:13px}
+#paperForm option{background:var(--surface)}
+#searchPane.landing #searchTop{padding-top:26vh;max-width:760px}
+.landing h2{text-align:center;font-size:28px;padding-bottom:14px}
+#searchScroll{flex:1;min-height:0;scrollbar-gutter:stable both-edges}
+.examples,#paperFilters{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.examples{margin-top:20px;justify-content:center}
+.examples small{margin-right:6px}
+#paperFilters:not(:empty){padding:15px 0;border-bottom:1px solid var(--line)}
+#paperFilters i{height:16px;width:1px;background:var(--line);margin:0 6px}
+#paperFilters small{margin-left:auto}
+#searchPane :is(.examples,#paperFilters) button{font-size:13px;color:var(--muted);border:1px solid transparent;background:none;padding:6px 11px}
+#searchPane .examples button{border-color:var(--line);border-radius:18px}
+#searchPane :is(.examples button:hover,#paperFilters button:hover,#paperFilters button[aria-pressed=true]){color:var(--accent);background:var(--active)}
+.searchItem{display:grid;grid-template-columns:35px minmax(0,1fr) 132px;align-items:start;gap:12px;padding:20px 2px;border-bottom:1px solid var(--line)}
+.resultIndex{color:var(--muted);font:13px/24px "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+#searchPane .resultTitle{padding:0;background:transparent;border:0;font:600 17px/1.42 "Segoe UI","Microsoft YaHei UI",sans-serif;overflow-wrap:anywhere;text-align:left;color:var(--fg)}
+#searchPane .resultTitle:hover,#searchPane .resultTitle span{color:var(--accent)}
+.resultTitle span{font-size:13px}
+.searchMeta>small{display:block;line-height:1.7;margin:5px 0 7px;overflow-wrap:anywhere}
+.searchMeta .venueText{color:var(--fg)}
+.searchMeta .venueName{color:var(--fg)}
+.searchMeta .venueYear{display:none}
+.searchMeta .venueKind{color:var(--muted);background:var(--button)}
+.searchNumbers{text-align:right;align-self:center}
+.searchNumbers b{font:600 22px/1.2 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color:var(--accent)}
+.searchNumbers button,.loadPapers{display:block;margin:12px 0 0 auto;font-size:12px;padding:7px 13px;background:var(--button)}
+.loadPapers{margin:24px auto 48px;font-size:14px;padding:10px 38px}
+.findStatus{text-align:center;padding:36px 10px;color:var(--muted)}
+@media(max-height:735px){#widgets{gap:7px}#bd-stats{padding-top:8px}#bd-recent{padding-top:5px}.landing h2{font-size:25px}}

@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh"><meta charset="utf-8"><style>
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>ATP-all the paper · 1</title><style>
 *{box-sizing:border-box}body{margin:0;font:14px "Microsoft YaHei UI",sans-serif;color:#dce6f6;background:#090f1c;display:flex;height:100vh;overflow:hidden}button,input,textarea,select{font:inherit;color:inherit;border:1px solid #2b394d;background:#141f30;padding:9px 13px;border-radius:9px;outline-color:#64daca}button,select{cursor:pointer}button:hover,.on{background:#213947;color:#82e4d2;border-color:#39665f}button:disabled{opacity:.55;cursor:wait}.prime{background:#79dfc7;color:#062f2a;border-color:transparent;font-weight:600}.prime:hover{background:#aef2df;color:#06342e}aside{width:72px;flex:none;display:flex;align-items:center;flex-direction:column;gap:13px;padding:21px 0;background:#0d1523;border-right:1px solid #202c40}aside button{padding:12px 0;width:58px;background:none;border:none;color:#93a4bd;font-size:12px}svg{vertical-align:middle}aside svg{display:block;margin:0 auto 6px}main{flex:1;min-width:0;display:flex;flex-direction:column}.row{display:flex;align-items:center;gap:10px}h2{font-size:21px}h3{font-size:16px;margin:0}small,.muted{color:#93a7bf;font-size:12px}p{line-height:1.75;color:#a7b9cf}#content{flex:1;min-height:0;position:relative;overflow:auto}.push{margin-left:auto}.stack{display:flex;flex-direction:column;gap:12px;min-height:0}.panel{background:#101b2beb;border:1px solid #29374b;border-radius:16px;padding:18px}.wrap{flex-wrap:wrap}#map{position:absolute;inset:0;overflow:hidden}.scroll{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#35475c transparent}.grow{flex:1}.book strong{font:600 15px/1.45 "Segoe UI","Microsoft YaHei UI";overflow-wrap:anywhere}.link{background:none;color:#7fdec9;padding:4px;border:0;font-size:13px}.bar{position:absolute;left:18px;top:16px}.dock{position:absolute;bottom:18px;left:18px;display:flex;gap:6px}.dock button,.bar button{font-size:12px}.dot{display:inline-block;width:8px;height:8px;border-radius:100%;margin-right:7px}#toast:empty{display:none}#toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#d5f8ef;color:#07342f;padding:14px 24px;border-radius:12px;z-index:99;box-shadow:0 6px 28px #0005}#drop{padding:46px 25px;text-align:center;border:1px dashed #477b81;background:#11283180;border-radius:18px;margin-bottom:22px}#drop.over{background:#24584f;border-color:#78efda}.center{max-width:980px;margin:34px auto;padding:0 28px}.job{padding:18px 0;border-bottom:1px solid #2a3548}.job strong{flex:1}.book{display:block;width:100%;text-align:left;margin:0 0 8px;padding:14px;background:transparent}.book small{display:block;margin-top:7px}.book.on{background:#183638}.reader{display:flex;height:100%}#shelf{width:265px;flex:none;padding:15px;background:#0e1726;border-right:1px solid #26364a}#shelf input{width:100%;margin:12px 0}.tools{padding:10px 12px;background:#121e30;gap:5px;flex-wrap:wrap}.tools button,.tools input,.tools select{padding:7px 9px;font-size:13px}#pages{outline:none;flex:1;background:#dbe0e6;overflow:auto;scrollbar-color:#97a1ab transparent;overflow-anchor:none;scroll-behavior:auto}#pages.night{background:#222832}#pages.night img{filter:invert(.91) hue-rotate(180deg)}.sheet{margin:14px auto;background:white;box-shadow:0 2px 9px #15213229;position:relative}.sheet img{width:100%;height:100%;display:block}.sheet:empty:after{content:attr(data-label);color:#828d9c;position:absolute;left:50%;top:40%}dialog{color:inherit;background:#101c2e;border:1px solid #384a64;border-radius:16px;width:540px;max-height:88vh;padding:23px}dialog::backdrop{background:#01081599;backdrop-filter:blur(5px)}dialog input:not([type=checkbox]),textarea{width:100%;margin:7px 0 15px}dialog h3{margin-bottom:13px}label{display:block;margin:8px 0}.tag{color:#8ee0ce;font-size:12px}hr{border:0;border-top:1px solid #314157;margin:18px 0}select{max-width:100%}
 #hint{position:absolute;pointer-events:none;padding:16px 18px;max-width:min(400px,42%);max-height:80%;overflow:hidden;background:#0a1829f7;box-shadow:0 12px 36px #0007;border:1px solid #42556c;border-radius:14px;overflow-wrap:anywhere}
 #hint:empty,#autoState:empty{display:none}
@@ -14,12 +14,13 @@
 /*STUDYCSS*/
 /*MEMCSS*/
 /*DESKCSS*/
-/*PUBCSS*//*APPCSS*/</style>
-<aside><div class="pywebview-drag-region" title="拖动窗口" ondblclick="api.frame('max')"><svg width="34" height="38" viewBox="0 0 32 35" ><path d="M2 8L16 1L30 8L16 15Z" fill="#96edd3"/><path d="M2 15L16 22L30 15M2 22L16 29L30 22" fill="none" stroke="#75cebd" stroke-width="3"/></svg></div>
+/*PUBCSS*//*APPCSS*//*SEARCHCSS*/</style>
+<aside><div class="pywebview-drag-region" title="ATP-all the paper · 1　拖动窗口" ondblclick="api.frame('max')"><svg width="34" height="38" viewBox="0 0 32 35" ><path d="M2 8L16 1L30 8L16 15Z" fill="#96edd3"/><path d="M2 15L16 22L30 15M2 22L16 29L30 22" fill="none" stroke="#75cebd" stroke-width="3"/></svg></div>
 <button onclick="go(0)"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 16L12 6L18 16H6"/><g fill="#112332"><circle cx="12" cy="5" r="3.5"/><circle cx="5" cy="17" r="3.5"/><circle cx="19" cy="17" r="3.5"/></g></svg>图谱</button>
 <button onclick="go(1)"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 5H16M9 2V5M13 5Q11 14 3 17M5 8L12 15M12 22L17 10L22 22M14 18H20"/></svg>翻译</button>
+<button onclick="go(3)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.4" cy="10.4" r="7.2"/><path d="m16 16 5.2 5.2"/></svg>搜索</button>
 <button onclick="go(2)"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 6Q6 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q18 3 12 6V20"/></svg>阅读</button><button class="gear" onclick="settingsPage()" title="模型、配色和插件">⚙ 设置</button>
-<div class="windowBtns"><button title="最小化" onclick="api.frame('min')">−</button><button title="最大化或还原" onclick="api.frame('max')">□</button><button title="关闭" onclick="api.frame('close')">×</button></div></aside><div id="resizeGrip"></div>
+</aside><div class="windowBtns"><button title="最小化" onclick="api.frame('min')">−</button><button title="最大化或还原" onclick="api.frame('max')">□</button><button title="关闭" onclick="api.frame('close')">×</button></div><div id="resizeGrip"></div>
 <main><div id="content">正在加载…</div></main>
 <div id="toast"></div><dialog id="dlg"></dialog>
 <script>/*STRATA*/</script>
@@ -112,19 +113,20 @@ async function access(n){let x=Object.values(nodes)[n];if(!x)return;if(x.local)r
  active.add(x.key);msg('正在下载 PDF · '+x.key)
  try{let id=await api.download(x.key);await load();msg('已下载并加入论文库');read(id)}finally{active.delete(x.key)}}
 async function go(t,book=null){
+ if(tab===3)rememberSearch()
  clearBox();shelf=false
  readerLeaving();disposeBoard()
  if(book){sel=book.id;version=book.v||lastVersions[sel]||'original'}
  observer?.disconnect()
  const turn=++epoch
  tab=t
- document.querySelectorAll('aside button').forEach((b,i)=>b.classList.toggle('on',i===t))
+ document.querySelectorAll('aside>button:not(.gear)').forEach((b,i)=>b.classList.toggle('on',[0,1,3,2][i]===t))
  $('content').innerHTML='';$('content').scrollTop=0
  if(t===0&&graphDirty){
   try{await load()}catch(err){msg(err.message)}
   if(turn!==epoch)return
  }
- ;[home,translate,reader][t]()
+ ;[home,translate,reader,searchPage][t]()
 }
 function spreadLayout(data,opts){
  let l=layoutStrata(data,opts)
@@ -176,6 +178,7 @@ document.addEventListener('drop',async ev=>{
 /*MEMJS*/
 /*DESKJS*/
 /*APPJS*/
+/*SEARCHJS*/
 /*PUBJS*/
 function read(id,v){go(2,{id,v})}
 let pinBusy=false,pinRevision=0

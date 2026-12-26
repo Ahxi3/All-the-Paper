@@ -33,7 +33,7 @@ async function settingsPage(section='model'){
   <div class="clientGrid">${Object.keys(clients).map(k=>`<button id="client-${k}" onclick="selectClient('${k}')">${clients[k]}</button>`).join('')}</div>
   <div id="clientForm"></div>`
  }
- modal(html+'<div id="settingResult" role="status"></div></div>')
+ modal(html+'<div id="settingResult" role="status"></div><small class="brand">ATP-all the paper · 1</small></div>')
  if(section==='model'){
   selectClient(clients[prefs.current]?prefs.current:'api')
   found=await api.detect();clientStatus()

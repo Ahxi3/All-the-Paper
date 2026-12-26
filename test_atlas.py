@@ -20,7 +20,7 @@ class Atlas(unittest.TestCase):
     def setUpClass(cls):
         tmp=tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
-        os.environ['PAPERATLAS_HOME']=tmp.name
+        os.environ['ATP_HOME']=tmp.name
         import atlas
         assert atlas.HOME==Path(tmp.name)
         cls.a=atlas
@@ -71,5 +71,37 @@ class Atlas(unittest.TestCase):
         self.assertIn('activateModel',text)
         self.assertIn('resumeMotion',text)
         self.assertNotIn('/*APPJS*/',text)
+        self.assertNotIn('/*SEARCHJS*/',text)
+        self.assertIn('ATP-all the paper · 1',text)
+
+    def test_search(self):
+        import paper_search as search
+        from unittest.mock import Mock
+        record=dict(id='https://openalex.org/W1',title='Sample',type='conference-paper',
+                    publication_year=2021,cited_by_count=3,doi='10.48550/arxiv.2101.12345',
+                    primary_location=dict(is_published=True,version='publishedVersion',
+                                          source=dict(type='conference',display_name='NeurIPS')))
+        draft=dict(record,id='https://openalex.org/W2',type='preprint',
+                   doi='10.48550/arxiv.2101.12346',cited_by_count=18)
+        withdrawn=dict(draft,is_retracted=True,cited_by_count=70)
+        with patch.object(search.httpx,'get') as fetch:
+            fetch.return_value.raise_for_status.return_value.json.return_value={
+                'results':[record,withdrawn,draft,record],'meta':{'count':111}}
+            result=search.lookup('Sample paper','abstract')
+            self.assertEqual([r['citations'] for r in result['rows']],[18,3])
+            self.assertIsNone(result['rows'][0]['pub'])
+            self.assertEqual(result['rows'][1]['pub']['level'],'A')
+            self.assertTrue(result['more'])
+            self.assertIn('title_and_abstract.search',fetch.call_args.kwargs['params']['filter'])
+            self.assertRaises(ValueError,search.lookup,' ')
+            response=Mock()
+            paper=dict(type='journal-article',title=['Demo'],DOI='10.1234/demo',
+                       issued={'date-parts':[[2020]]},**{'container-title':['Nature'],'is-referenced-by-count':8})
+            response.raise_for_status.return_value.json.return_value={'message':{'items':[paper]}}
+            fetch.side_effect=[search.httpx.ReadTimeout('test'),response]
+            backup=search.lookup('Fallback sample')
+            self.assertEqual(backup['source'],'Crossref')
+            self.assertEqual(backup['rows'][0]['pub']['kind'],'期刊')
+            self.assertEqual(backup['rows'][0]['citations'],8)
 if __name__=='__main__':unittest.main()
 

@@ -117,7 +117,7 @@ def reserve(i):
         providers.lock(file)
     except OSError:
         file.close()
-        raise ValueError('另一个 Paper Atlas 窗口正在翻译这篇论文。') from None
+        raise ValueError('另一个 ATP-all the paper 窗口正在翻译这篇论文。') from None
     return file
 def report(i,status):
     jobs[i]=status
@@ -333,6 +333,13 @@ class Api(study.build_reader(db,docpath,pdf,ask,config)):
         with discovery.exclusive(HOME/i,'reading',460):
             return super().make_guide(i,False)
 
+    def search_papers(self,query,scope='title',page=1):
+        import paper_search
+        return paper_search.lookup(query,scope,page)
+    def search_record(self,url):
+        if not re.fullmatch(r'https://(?:doi\.org/10\.\d{4,9}/[^\s]+|openalex\.org/W\d+)',url):
+            raise ValueError('无效的论文链接')
+        webbrowser.open(url)
     def download(self,source):
         with db() as c:
             r=c.execute('select id from sources where source=?',(source,)).fetchone()
@@ -435,12 +442,12 @@ class Api(study.build_reader(db,docpath,pdf,ask,config)):
     def note(self,i,s):
         with db() as c:c.execute('update papers set notes=? where id=?',(s,i))
 def html():
-    return (ROOT/'index.html').read_text(encoding='utf-8-sig').replace('/*APPJS*/',(ROOT/'app.js').read_text(encoding='utf-8-sig')).replace('/*APPCSS*/',(ROOT/'app.css').read_text(encoding='utf-8-sig')).replace('/*DESKJS*/',(ROOT/'desk.js').read_text(encoding='utf-8-sig')).replace('/*DESKCSS*/',(ROOT/'desk.css').read_text(encoding='utf-8-sig')).replace('/*PUBJS*/',(ROOT/'publication.js').read_text(encoding='utf-8-sig')).replace('/*PUBCSS*/',(ROOT/'publication.css').read_text(encoding='utf-8-sig')).replace('/*MEMJS*/',(ROOT/'memory.js').read_text(encoding='utf-8-sig')).replace('/*MEMCSS*/',(ROOT/'memory.css').read_text(encoding='utf-8-sig')).replace("/*STUDYJS*/",(ROOT/'study.js').read_text(encoding='utf-8-sig')).replace("/*STUDYCSS*/",(ROOT/'study.css').read_text(encoding='utf-8-sig')).replace('/*STRATA*/' ,(ROOT/'strata.js').read_text(encoding='utf8'))
+    return (ROOT/'index.html').read_text(encoding='utf-8-sig').replace('/*SEARCHJS*/',(ROOT/'search.js').read_text(encoding='utf-8-sig')).replace('/*SEARCHCSS*/',(ROOT/'search.css').read_text(encoding='utf-8-sig')).replace('/*APPJS*/',(ROOT/'app.js').read_text(encoding='utf-8-sig')).replace('/*APPCSS*/',(ROOT/'app.css').read_text(encoding='utf-8-sig')).replace('/*DESKJS*/',(ROOT/'desk.js').read_text(encoding='utf-8-sig')).replace('/*DESKCSS*/',(ROOT/'desk.css').read_text(encoding='utf-8-sig')).replace('/*PUBJS*/',(ROOT/'publication.js').read_text(encoding='utf-8-sig')).replace('/*PUBCSS*/',(ROOT/'publication.css').read_text(encoding='utf-8-sig')).replace('/*MEMJS*/',(ROOT/'memory.js').read_text(encoding='utf-8-sig')).replace('/*MEMCSS*/',(ROOT/'memory.css').read_text(encoding='utf-8-sig')).replace("/*STUDYJS*/",(ROOT/'study.js').read_text(encoding='utf-8-sig')).replace("/*STUDYCSS*/",(ROOT/'study.css').read_text(encoding='utf-8-sig')).replace('/*STRATA*/' ,(ROOT/'strata.js').read_text(encoding='utf8'))
 if __name__=='__main__':
     threading.Thread(target=worker,daemon=True).start()
     discovery_queue.start()
     publications.start()
-    window=webview.create_window('Paper Atlas · 论文工作台 2.8',html=html(),js_api=Api(),width=1320,height=860,min_size=(990,700),frameless=True,easy_drag=False)
+    window=webview.create_window('ATP-all the paper · 1',html=html(),js_api=Api(),width=1320,height=860,min_size=(990,700),frameless=True,easy_drag=False)
     window.events.closing+=lambda: False if q.unfinished_tasks and not window.create_confirmation_dialog('仍有翻译任务','退出后需要重新翻译，确认退出？') else True
     webview.start(gui='cocoa' if providers.MAC else 'edgechromium',private_mode=True)
 

@@ -1,4 +1,6 @@
-# Paper Atlas
+# ATP-all the paper
+
+版本 1
 
 本地论文工作台，提供 BabelDOC 中文及双语翻译、三维知识图谱、研究推荐、PDF 框选问答、阅读导图和笔记。
 
@@ -6,10 +8,14 @@
 
 先安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，首次启动需要联网安装 Python 3.12、依赖和模型。
 
-- Windows 10/11 需要 WebView2，双击 `启动 Paper Atlas.cmd`。
+- Windows 10/11 需要 WebView2，双击 `启动 ATP-all the paper.cmd`。
 - macOS 在项目目录执行 `zsh start-mac.command`，或双击有执行权限的启动脚本。建议使用 Apple Silicon。
 
 拖动左上角图标移动窗口。左下角控制设置和窗口，右下角调整大小。按 Ctrl 或 ⌘ 并滚动缩放论文。
+
+## 论文搜索
+
+在「搜索」中用标题或关键词检索，可将范围扩展至摘要。结果按被引次数降序排列，可按会议、期刊和 CCF 等级筛选。仅在已核实的发表记录上展示来源和等级。搜索词发送给 OpenAlex，标题检索不可用时改用 Crossref 的相关结果，两个来源的引用量分开统计。选择论文标题打开出处，有开放版本时可下载入库。
 
 ## 模型与数据
 
@@ -21,7 +27,7 @@ Windows 数据目录为 `%LOCALAPPDATA%\PaperAtlas`，macOS 为 `~/Library/Appli
 
 ## MCP
 
-「设置 → MCP 插件」可为 Codex、Claude Code 或 DSH 注册本地 stdio 服务。DSH 向用户级 `cordis.patch.yml` 追加配置并备份原文件。其他客户端可复制配置到 MCP 设置，重启客户端后生效。授权客户端可以读取整个库中的论文和笔记。移除客户端中名为 `paper-atlas` 的条目可断开连接。
+「设置 → MCP 插件」可为 Codex、Claude Code 或 DSH 注册本地 stdio 服务。DSH 向用户级 `cordis.patch.yml` 追加配置并备份原文件。其他客户端可复制配置到 MCP 设置，重启客户端后生效。授权客户端可以读取整个库中的论文和笔记。移除客户端中名为 `atp-all-the-paper` 的条目可断开连接。
 
 - `search_papers` 按标题、摘要或全文检索
 - `read_paper` 分段读取 original 或 zh
