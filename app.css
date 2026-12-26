@@ -1,0 +1,53 @@
+body{--bg:#091121;--surface:#101d30;--fg:#e0ebfb;--accent:#76e5ce;--muted:#a4b9d2;--line:#35465d;--button:#152339;--active:#1b3944}
+body[data-tone=jade]{--surface:#102821;--button:#14342c;--line:#2d5549;--active:#20513e;--muted:#a0c5b6}
+body[data-tone=iris]{--surface:#261e39;--button:#31274b;--line:#514269;--active:#4a3966;--muted:#c0b1d7}
+body[data-tone=dawn]{color-scheme:light;--surface:#fff;--button:#eef3fa;--line:#cbd7e5;--active:#d5eee9;--muted:#506680;--fg:#192b40}
+body,body #board{background:var(--bg);color:var(--fg)}
+body aside,body .panel,body dialog,body .reader :is(.tools,#studio,#shelf,#foot,.tabs),body #board :is(#cmdBar,#legend,#timeline,#hint,#bd-topics,#bd-insights){color:var(--fg);background:var(--surface);border-color:var(--line)}
+body aside{gap:9px;padding:15px 0 9px}
+aside .pywebview-drag-region{cursor:move;padding:5px 11px 19px}
+aside .pywebview-drag-region svg{margin:0;pointer-events:none}
+aside .gear{margin-top:auto;font-size:13px;padding:10px 0}
+.windowBtns{display:grid;gap:3px;padding-top:7px;border-top:1px solid var(--line)}
+.windowBtns button{font:18px/1 "Segoe UI",sans-serif;padding:5px;width:43px}
+.windowBtns button:last-child:hover{background:#c14958;color:white}
+#resizeGrip{position:fixed;right:0;bottom:0;width:15px;height:15px;cursor:nwse-resize;z-index:11;background:repeating-linear-gradient(135deg,transparent 0 3px,var(--muted) 3px 4px);clip-path:polygon(100% 0,100% 100%,0 100%);opacity:.6}
+body :is(button,input,select,textarea){border-color:var(--line)}
+body :is(aside button,.muted,small,.settingsNav button){color:var(--muted)}
+body :is(button.on,button:hover,.book.on){color:var(--accent);background:var(--active)}
+body :is(.prime,#activateModel){color:var(--bg);background:var(--accent)}
+body:not([data-tone=night]) :is(button:not(.link,.prime,.on,.paperPin),input,select,textarea,.sheetLabel,.testPlan,.ideaPapers button,.memoryCard){background-color:var(--button);color:var(--fg)}
+body:not([data-tone=night]) :is(aside button:not(.on),.floatCard button,.cardLine button){background:transparent}
+body:not([data-tone=night]) #board :is(.picked,.on,button:hover),body:not([data-tone=night]) button:hover{background:var(--active);color:var(--accent)}
+body[data-tone=dawn] :is(#board,#studio,#shelf,.tools,dialog,.center,#foot,#studyBody) :is(p,small,.readLine,.readLine span,.metrics span,.period,.noInsight,.muted,.rWhy span,.rWhy small){color:var(--muted)}
+body[data-tone=dawn] :is(#board,#studio,#shelf,dialog,#studyBody) :is(button,strong,b,h4,h3,.cardLine,.topic span,.metrics b,.ideaPapers strong,.topic small){color:var(--fg)}
+body[data-tone=dawn] :is(#board,#studio,#shelf,dialog,.center) :is(.link,.tag,.readLine em,.ideaActions button,.cardLine svg,.pinGroup,.venueName){color:var(--accent)}
+body[data-tone=dawn] .heat i:is([data-l="0"],[data-l=future]){background:#dbe4ef}
+body[data-tone=dawn] #board :is(.progressLine,.topic i){background:linear-gradient(90deg,var(--ink,var(--accent)) var(--amount),#dce4ef var(--amount))}
+body[data-tone=dawn] #board .ideaPapers button>b{color:white}
+#options{padding:3px;max-height:76vh;overflow:auto}
+.settingsNav,.clientGrid,.tones{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:20px}
+.settingsNav{padding-right:35px}
+.clientGrid{margin:12px 0;display:grid;grid-template-columns:1fr 1fr}
+.clientGrid button:last-child{grid-column:1/-1}
+#options button{font-size:13px}
+#options label{font-size:13px;color:var(--muted)}
+#options input{margin:6px 0;font-size:14px;color:var(--fg);padding:11px}
+#options #activateModel{width:100%;margin-top:17px;padding:12px;font-weight:600}
+.providerRow{display:flex;align-items:center;justify-content:space-between;padding:9px 0;gap:10px}
+#settingResult:not(:empty){margin:10px 0;color:var(--accent)}
+#options summary{cursor:pointer;margin-top:14px}
+.tones{display:grid;grid-template-columns:1fr 1fr}
+.tone span{display:block;padding:22px 5px;margin-bottom:7px;border-radius:8px}
+#options .tone.chosen{border:2px solid var(--accent)}
+#board .floatCard,#board #cmdBar,#board #legend{backdrop-filter:none}
+body[data-tone=dawn] :is(#studio,#studyBody,#dlg,.reader,#content) :is(.overview,.noteTile,.answer,.preview,.flowStep button,.memPanel,.memCard,#hint,#contextMenu,.memType,.panel,#drop){background:var(--button);border-color:var(--line);color:var(--fg)}
+body[data-tone=dawn] #studyBody :is(.overview p,.flowStep button span,.flowStep button small,details p,.noteTile p,.answer p),body[data-tone=dawn] #memBody :is(p,.memNote,small,summary),body[data-tone=dawn] #foot,body[data-tone=dawn] #drop :is(p,small){color:var(--muted)}
+body[data-tone=dawn] :is(#studio,#dlg,.reader,#content) :is(.flowStep.activeStep button,.paperPin[aria-pressed=true],.book.on,.tabs button.on,.memTabs button.selected,.on){background:var(--active);color:var(--accent)}
+body[data-tone=dawn] :is(#studio,#content,#dlg) :is(.flowStep .number,summary,.tag,.pinGroup,#stageName,.link){color:var(--accent);background:var(--surface)}
+body[data-tone=dawn] :is(#cmdBar,#board #legend,#board .floatCard){box-shadow:none}
+body[data-tone=dawn] #options .prime{color:white}
+body[data-tone=dawn] .reader,body[data-tone=dawn] dialog.memory{background:var(--surface)}
+body[data-tone=dawn] .sheet{color:#283645}
+body[data-tone=dawn] #board .readAgain+.readAgain,body[data-tone=dawn] #board .period{border-color:var(--line)}
+

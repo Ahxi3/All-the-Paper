@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+models/
+.env*
+*.db*
+*.sqlite*
+*.pdf
+*.log
+*.key
+*.pem
+*.bak
+*.lock
+.DS_Store

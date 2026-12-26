@@ -1,0 +1,108 @@
+const clients={codex:'Codex',claude:'Claude Code',dsh:'DeepSeek Harness',agy:'Antigravity',api:'OpenAI 兼容 API'}
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&scene){
+  if(boardHover)liftHold()
+  else resumeMotion(scene)
+ }
+})
+const tones={night:['深海','#091121','#76e5ce'],jade:['松林','#0a1a18','#83e2ae'],iris:['暮紫','#191428','#c8acff'],dawn:['纸白','#f2f5fa','#137e78']}
+let appearance='night',prefs,found={},testing=false
+function graphTheme(){return {scheme:appearance==='dawn'?'light':'dark',background:tones[appearance][1]}}
+function colorApp(key){
+ appearance=tones[key]?key:'night'
+ document.body.dataset.tone=appearance
+ let [_,bg,accent]=tones[appearance]
+ document.body.style.setProperty('--bg',bg)
+ document.body.style.setProperty('--accent',accent)
+}
+async function chooseTone(key){
+ await api.appearance(key)
+ colorApp(key);data.theme=key
+ scene?.setTheme(graphTheme())
+ for(let b of document.querySelectorAll('.tone'))b.classList.toggle('chosen',key===b.dataset.key)
+}
+async function settingsPage(section='model'){
+ prefs=await api.preferences()
+ let html=`<div id="options"><div class="settingsNav">${[['model','模型连接'],['tone','配色'],['plugin','MCP 插件']].map(([k,t])=>`<button class="${section===k?'on':''}" onclick="settingsPage('${k}')">${t}</button>`).join('')}</div>`
+ if(section==='tone'){
+  html+=`<div class="tones">${Object.entries(tones).map(([k,[t,b,a]])=>`<button data-key="${k}" class="tone ${appearance===k?'chosen':''}" onclick="chooseTone('${k}')"><span style="background:${b};color:${a}">◉ ┈ ● ┈ ◌</span>${t}</button>`).join('')}</div>`
+ }else if(section==='plugin'){
+  html+=`<p>向所选客户端开放本机论文、译文、笔记和推荐的只读检索。安装后重启客户端。</p>${['codex','claude','dsh'].map(k=>`<div class="providerRow">${clients[k]}<button onclick="registerPlugin('${k}',this)">安装插件</button></div>`).join('')}<details><summary>其他 MCP 客户端配置</summary><textarea readonly rows="7">${e(prefs.manifest)}</textarea></details>`
+ }else{
+  html+=`<small>当前连接　${clients[prefs.current]||clients.api} · ${e(prefs.models[prefs.current]||prefs.api.model&&prefs.current==='api'&&prefs.api.model||'客户端默认')}</small>
+  <div class="clientGrid">${Object.keys(clients).map(k=>`<button id="client-${k}" onclick="selectClient('${k}')">${clients[k]}</button>`).join('')}</div>
+  <div id="clientForm"></div>`
+ }
+ modal(html+'<div id="settingResult" role="status"></div></div>')
+ if(section==='model'){
+  selectClient(clients[prefs.current]?prefs.current:'api')
+  found=await api.detect();clientStatus()
+ }
+}
+function clientStatus(){
+ const x=$('clientStatus');if(!x)return
+ x.textContent=found[x.dataset.name]===undefined?'检测中…':found[x.dataset.name]?'已找到本机 CLI':'未找到 CLI · 安装并登录后重试'
+}
+function selectClient(k){
+ for(let b of document.querySelectorAll('.clientGrid button'))b.classList.toggle('on',b.id==='client-'+k)
+ $('settingResult').textContent=''
+ $('clientForm').innerHTML=(k==='api'?`<label>Base URL<input id="baseURL" type="url" value="${e(prefs.api.url)}"></label><label>API Key<input id="apiSecret" type="password" autocomplete="new-password" placeholder="留空沿用相同地址的已存密钥"></label>`:`<div class="providerRow"><small id="clientStatus" data-name="${k}"></small><button onclick="selectExe('${k}')">选择 CLI</button></div>`)+
+ `<label>默认模型<input id="preferred" value="${e(k==='api'?prefs.api.model:prefs.models[k])}" placeholder="${k==='api'?'填写模型 ID':'留空使用客户端默认模型'}"></label>
+ <small>${k==='api'?'密钥存入系统钥匙串。':'沿用客户端登录和计费。'}测试会发送一次简短请求。</small>
+ <button class="prime" id="activateModel" onclick="activateModel('${k}',this)">测试并设为默认</button>`
+ clientStatus()
+}
+async function selectExe(k){try{if(await api.choose_cli(k)){found[k]=true;clientStatus()}}catch(ex){$('settingResult').textContent=ex.message}}
+async function activateModel(k,btn){
+ if(testing)return
+ testing=true;btn.disabled=true;btn.textContent='正在测试…'
+ try{
+  const active=await api.connect_model(k,$('preferred').value,$('baseURL')?.value||'',$('apiSecret')?.value||'')
+  data.mode=config.mode=active
+  if(tab===1)translate()
+  if(btn.isConnected)$('dlg').close()
+  msg('默认连接已更新 · '+clients[active])
+ }catch(ex){if($('settingResult'))$('settingResult').textContent=ex.message;else msg(ex.message)}
+ finally{testing=false;btn.disabled=false;btn.textContent='测试并设为默认'}
+}
+async function registerPlugin(k,b){
+ b.disabled=true
+ try{await api.register_mcp(k);b.textContent='已安装'}catch(ex){b.disabled=false;$('settingResult').textContent=ex.message}
+}
+let wheelJob
+document.addEventListener('wheel',ev=>{
+ const a=$('pages')
+ if(!a||!(ev.ctrlKey||ev.metaKey)||!a.contains(ev.target)||!ev.deltaY)return
+ ev.preventDefault();ev.stopPropagation()
+ const row=ev.target.closest('.sheet')||a.children[positions[sel]||0]
+ if(!row)return
+ const r=row.getBoundingClientRect(),idx=+row.dataset.i
+ const x=(ev.clientX-r.left)/r.width,y=(ev.clientY-r.top)/r.height
+ const next=clamp(zoom*Math.exp(-Math.sign(ev.deltaY)*Math.min(.18,Math.abs(ev.deltaY)*(ev.deltaMode ? .075 : .0015))),.45,2.5)
+ if(zoom===next)return
+ zoom=next
+ const w=Math.round((a.clientWidth-38)*zoom)
+ for(const p of a.children){
+   const h=parseFloat(p.style.height)/parseFloat(p.style.width)*w
+   p.style.width=w+'px';p.style.height=h+'px'
+ }
+ function anchor(){
+   if(a!==$('pages')||!a.children[idx])return
+   let n=a.children[idx].getBoundingClientRect()
+   a.scrollLeft+=n.left+x*n.width-ev.clientX;a.scrollTop+=n.top+y*n.height-ev.clientY
+ }
+ anchor();a.onscroll?.();$('scale').textContent=Math.round(zoom*100)+'%'
+ clearTimeout(wheelJob)
+ const last=epoch
+ wheelJob=setTimeout(()=>{if(epoch===last&&a===$('pages'))draw().then(anchor)},190)
+},{passive:false,capture:true})
+const sizeGripControl=$('resizeGrip')
+sizeGripControl.onpointerdown=ev=>{
+ sizeGripControl.setPointerCapture(ev.pointerId)
+ const w=innerWidth,h=innerHeight
+ let raf
+ sizeGripControl.onpointermove=v=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>api.frame('size',w+v.screenX-ev.screenX,h+v.screenY-ev.screenY))}
+ sizeGripControl.onlostpointercapture=()=>sizeGripControl.onpointermove=null
+}
+
+
