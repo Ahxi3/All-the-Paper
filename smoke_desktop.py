@@ -51,9 +51,11 @@ def smoke():
                 print("WebGL graph", win.evaluate_js('!!document.querySelector("#map canvas")'))
                 check("""(()=>{
                     const key=data.rows[0].id, saved=data.published
-                    const values=['A','','B','C'].map(level=>{
+                    const shapes=['star','bead','square','triangle']
+                    const values=['A','','B','C'].map((level,i)=>{
                         data.published=level?{[key]:{level}}:{}
-                        return venueMark(nodes[key]).light.intensity
+                        const mark=venueMark(nodes[key])
+                        return mark.shape===shapes[i]?mark.light.intensity:NaN
                     })
                     data.published=saved
                     return values.every((v,i)=>!i||v<values[i-1])
@@ -63,12 +65,14 @@ def smoke():
                     applyPublications({[key]:{level:'B'}})
                     const b=document.querySelector('#gradeKey [data-grade=B]')
                     b.click()
-                    const ok=b.textContent.trim()==='B 1'&&gradeFocus==='B'&&b.getAttribute('aria-pressed')==='true'
+                    const shape=()=>scene?.core.model.base.nodes.find(n=>n.id===key)?.shape
+                    const square=!scene||shape()==='square'
+                    const ok=square&&b.textContent.trim()==='B 1'&&gradeFocus==='B'&&b.getAttribute('aria-pressed')==='true'
                     window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))
                     const reset=!gradeFocus
                     b.click()
                     applyPublications(saved)
-                    return ok&&reset&&!gradeFocus&&document.querySelector('#gradeKey [data-grade=B]').disabled
+                    return ok&&reset&&!gradeFocus&&(!scene||shape()==='bead')&&document.querySelector('#gradeKey [data-grade=B]').disabled
                 })()""")
                 win.evaluate_js("settingsPage('tone');void 0")
                 check('document.querySelectorAll(".tone").length===4')

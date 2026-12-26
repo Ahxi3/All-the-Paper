@@ -12,12 +12,8 @@
 #legend #gradeKey button{gap:5px;padding:7px 8px;color:var(--fg);font-variant-numeric:tabular-nums}
 #legend #gradeKey button:disabled{opacity:.42}
 #legend #gradeKey button:is([aria-pressed=true],:enabled:hover){background:var(--active);color:var(--accent)}
-#gradeKey i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.75}
-#gradeKey svg{width:18px;height:18px;margin:-2px;fill:var(--muted)}
-#gradeKey [data-grade=A] svg{fill:#ffe582;filter:drop-shadow(0 0 3px #ffb52980)}
-#gradeKey [data-grade=B] svg{fill:#72b9ff}
-body[data-tone=dawn] #gradeKey [data-grade=A] svg{fill:#ce7000}
-body[data-tone=dawn] #gradeKey [data-grade=B] svg{fill:#125aab}
+#gradeKey i{width:7px;height:7px;border-radius:50%;background:currentColor}
+#gradeKey svg{width:18px;height:18px;margin:-2px;fill:currentColor}
 #legend button .dot{margin:0}
 #cmdBar{bottom:17px;padding:5px;gap:2px;z-index:5}
 #cmdBar button{padding:8px 11px}

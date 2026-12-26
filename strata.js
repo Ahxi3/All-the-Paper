@@ -4836,7 +4836,7 @@ void main() {
       return;
     }
     gl_FragColor = vec4(vColor * a * vMark.y * (1.0 - fog * 0.7), 1.0);
-  }`,Jf=class{capacity;mesh;center;color;mark;n=0;constructor(i,e,t=4096){this.capacity=t;let n=new ki(1,1);this.center=Vs(new Ei(new Float32Array(t*3),3)),this.color=Vs(new Ei(new Float32Array(t*3),3)),this.mark=Vs(new Ei(new Float32Array(t*4),4)),n.setAttribute("iCenter",this.center),n.setAttribute("iColor",this.color),n.setAttribute("iMark",this.mark);let s=new xt({uniforms:{uFogNear:i.uFogNear,uFogFar:i.uFogFar,uInk:e.uInk},vertexShader:VM,fragmentShader:HM,transparent:!0,depthWrite:!1,blending:e.uInk.value?hi:gi});this.mesh=new ys(n,s,t),this.mesh.frustumCulled=!1,this.mesh.count=0,this.mesh.renderOrder=2}setInk(i){this.mesh.material.blending=i.uInk.value?hi:gi}begin(){this.n=0}push(i,e,t,n,s,r,a,o=0){if(this.n>=this.capacity||r<=.002||n<=0)return;let l=this.n++,h=Tn(s);Nt(this.center,l,i,e,t),Nt(this.color,l,h[0],h[1],h[2]),Nt(this.mark,l,n,r,a,o)}end(){this.mesh.count=this.n}dispose(){this.mesh.geometry.dispose(),this.mesh.material.dispose()}},WM={bead:0,octa:1,prism:2,tablet:3,page:4},Sp=[.7,.72,.75,.79,.83,.86];function XM(i){return i.r*Sp[i.mag]}function wp(i){return i**.7}var Kf=1.75,Tp=1,qM=.18,YM=.7;function $M(i,e){return e?Math.max(1.7,i*1.18):Math.max(Tp,i)}var ZM=`
+  }`,Jf=class{capacity;mesh;center;color;mark;n=0;constructor(i,e,t=4096){this.capacity=t;let n=new ki(1,1);this.center=Vs(new Ei(new Float32Array(t*3),3)),this.color=Vs(new Ei(new Float32Array(t*3),3)),this.mark=Vs(new Ei(new Float32Array(t*4),4)),n.setAttribute("iCenter",this.center),n.setAttribute("iColor",this.color),n.setAttribute("iMark",this.mark);let s=new xt({uniforms:{uFogNear:i.uFogNear,uFogFar:i.uFogFar,uInk:e.uInk},vertexShader:VM,fragmentShader:HM,transparent:!0,depthWrite:!1,blending:e.uInk.value?hi:gi});this.mesh=new ys(n,s,t),this.mesh.frustumCulled=!1,this.mesh.count=0,this.mesh.renderOrder=2}setInk(i){this.mesh.material.blending=i.uInk.value?hi:gi}begin(){this.n=0}push(i,e,t,n,s,r,a,o=0){if(this.n>=this.capacity||r<=.002||n<=0)return;let l=this.n++,h=Tn(s);Nt(this.center,l,i,e,t),Nt(this.color,l,h[0],h[1],h[2]),Nt(this.mark,l,n,r,a,o)}end(){this.mesh.count=this.n}dispose(){this.mesh.geometry.dispose(),this.mesh.material.dispose()}},WM={bead:0,octa:1,prism:2,tablet:3,page:4,star:5,square:6,triangle:7},Sp=[.7,.72,.75,.79,.83,.86];function XM(i){return i.r*Sp[i.mag]}function wp(i){return i**.7}var Kf=1.75,Tp=1,qM=.18,YM=.7;function $M(i,e){return e?Math.max(1.7,i*1.18):Math.max(Tp,i)}var ZM=`
   attribute vec3 iCenter;
   attribute vec3 iColor;
   attribute vec4 iParams; // \u4EAE\u5EA6\u3001\u900F\u660E\u5EA6\u3001\u5E7D\u7075\u3001\u5F62\u72B6
@@ -4879,7 +4879,20 @@ void main() {
     else if (shape == 3) {
       vec2 b = q - vec2(1.22, 0.62);
       d = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - 0.1;
-    } else d = pow(pow(q.x, 0.62) + pow(q.y, 0.62), 1.0 / 0.62) - 1.5;
+    } else if (shape == 5) {
+      // Fold the five equal sectors onto one half of the upward point.
+      vec2 v = vec2(q.x, p.y);
+      const vec2 n108 = vec2(0.309017, -0.951057);
+      const vec2 n36 = vec2(0.809017, -0.587785);
+      v -= 2.0 * max(dot(v, n108), 0.0) * n108;
+      v -= 2.0 * max(dot(v, n36), 0.0) * n36;
+      v = vec2(abs(v.x), v.y - 1.50);
+      const vec2 edge = vec2(0.419, -0.923);
+      float t = clamp(dot(v, edge) / dot(edge, edge), 0.0, 1.0);
+      d = length(v - edge * t) * sign(edge.x * v.y - edge.y * v.x);
+    } else if (shape == 6) d = max(q.x, q.y) - 0.886227;
+    else if (shape == 7) d = max(0.866025 * q.x + 0.5 * p.y, -p.y) - 0.77756;
+    else d = pow(pow(q.x, 0.62) + pow(q.y, 0.62), 1.0 / 0.62) - 1.5;
     float aa = max(fwidth(d), 1e-4);
     float core = 1.0 - smoothstep(-aa, aa, d);
     float hot = exp(-dot(p, p) * 1.5);

@@ -164,6 +164,7 @@ const venueLights={
  B:{intensity:.78,halo:.68},
  C:{intensity:.46,halo:.32}
 }
+const gradeStyles={A:{shape:'star'},B:{shape:'square'},C:{shape:'triangle'},neutral:{shape:'bead'}}
 const gradePaths={
  A:'M0 -9 L2.5 -3.4 8.6 -2.8 4 1.3 5.3 7.3 0 4.2 -5.3 7.3 -4 1.3 -8.6 -2.8 -2.5 -3.4 Z',
  B:'M-4.6 -4.6 H4.6 V4.6 H-4.6 Z',
@@ -177,7 +178,7 @@ function gradeOf(n){
 function updateGradeKey(){
  const key=$('gradeKey')
  if(!key)return
- const counts={A:0,neutral:0,B:0,C:0}
+ const counts={A:0,B:0,C:0,neutral:0}
  for(const n of graphItems){n.grade=gradeOf(n);counts[n.grade]++}
  if(!counts[gradeFocus])gradeFocus=''
  key.innerHTML='CCF'+Object.entries(counts).map(([k,count])=>{
@@ -194,7 +195,7 @@ function focusGrade(k){
 function venueMark(n){
  const k=gradeOf(n),level=k==='neutral'?'':k
  return {
-  light:venueLights[k],
+  light:venueLights[k],shape:gradeStyles[k].shape,
   label:(level?'CCF-'+level+' · ':'')+labelFor(n)
  }
 }
@@ -208,7 +209,9 @@ function refreshVenueLights(){
   const p=m.layout.nodes.get(id),n=nodes[id]
   if(!p||!n)return
   const mark=venueMark(n)
-  if(p.venueLight===mark.light&&m.specs[i].label===mark.label)return
+  if(p.venueLight===mark.light&&m.specs[i].label===mark.label&&m.base.nodes[i].shape===mark.shape)return
+  m.base.nodes[i].shape=mark.shape
+  m.specs[i].shape=mark.shape
   p.venueLight=mark.light
   m.specs[i].label=mark.label
   changed=true
@@ -320,7 +323,7 @@ function renderGraph(){
   const group=themed?'topic':'kind'
   let grouping=[{id:'kind',groups:keys.map(id=>({id,name:names[id],color:colors[id]}))}]
   if(themed)grouping.push({id:'topic',groups:desk.themes.map((t,j)=>({id:'t'+j,name:t.name,color:palette[j%6]}))})
-  const s=scene=new Strata(map,{layout:themeLayout,hero:heroLayer,secondaryScale:.95,heroMix:{lib:1,rec:.96,cite:.51},locale:'zh-CN',labels:{mode:'auto',layers:{lib:'always',rec:spot.size?'hover':'auto',cite:'hover'},maxWidth:174},theme:graphTheme()})
+  const s=scene=new Strata(map,{layout:themeLayout,nodeStyles:gradeStyles,hero:heroLayer,secondaryScale:.95,heroMix:{lib:1,rec:.96,cite:.51},locale:'zh-CN',labels:{mode:'auto',layers:{lib:'always',rec:spot.size?'hover':'auto',cite:'hover'},maxWidth:174},theme:graphTheme()})
   // Count both ends of all visible relations, including citations and similarity.
   const connected=new Set()
   for(const edge of links){
@@ -334,7 +337,7 @@ function renderGraph(){
     let groups={kind:x.layer}
     if(themed)groups.topic='t'+(themeMap[x.id]||0)
     const label=venueMark(x).label
-    return {id:x.id,label,layer:x.layer,groups,importance:spot.size?(spot.has(x.id)?1:.09):importance}
+    return {id:x.id,label,type:x.grade,layer:x.layer,groups,importance:spot.size?(spot.has(x.id)?1:.09):importance}
   })
   s.renderer.bloom.enabled=false
   s.setData({version:2,layers:keys.map(id=>({id,name:names[id],grouping:group})),groupings:grouping,nodes:specs,relations:links})
@@ -354,40 +357,7 @@ function renderGraph(){
   })
  }catch(x){map.innerHTML='<div class="mapFallback">'+nodeButtons()+'</div>';msg(x.message)}
 }
-// Build the glow once per palette, then blit at screen scale even for tiny citations.
-function gradeSprite(k,light){
- const c=document.createElement('canvas')
- c.width=c.height=64
- const g=c.getContext('2d')
- g.translate(32,32);g.scale(2,2)
- const shape=new Path2D(gradePaths[k])
- if(k==='A'){
-   const glow=g.createRadialGradient(0,0,3,0,0,15)
-   glow.addColorStop(0,'#ffca46');glow.addColorStop(.4,'#ffb52280');glow.addColorStop(1,'#ffa00000')
-   g.fillStyle=glow;g.fillRect(-15,-15,30,30)
-   g.strokeStyle=light?'#a95000':'#ffba37'
-   g.fillStyle=light?'#ffce3c':'#fff5bc'
- }else{
-   g.strokeStyle=light?'#ffffff':'#122239'
-   g.fillStyle=k==='B'?(light?'#125aab':'#72b9ff'):(light?'#657183':'#98a5ba')
- }
- g.lineWidth=1.15
- g.fill(shape);g.stroke(shape)
- return c
-}
-// Fade a marker as it passes behind a title, without clipping the symbol in half.
-function markerAlpha(labels,p){
- let alpha=1
- const box=labels.rects
- for(const i of labels.drawn){
-   const j=i*4
-   const gap=Math.max(box[j]-p.x,p.x-box[j+2],box[j+1]-p.y,p.y-box[j+3],0)
-   if(gap<6)alpha=Math.min(alpha,1-labels.shown[i]*.9*(1-gap/6))
- }
- return alpha
-}
 function paintOrbit(s,spot){
- const sprites=[false,true].map(light=>Object.fromEntries(['A','B','C'].map(k=>[k,gradeSprite(k,light)])))
  const canvas=$('orbits'),ctx=canvas.getContext('2d')
  // Ignore dimmed papers when several nodes overlap under the pointer.
  const pick=s.renderer.pick.bind(s.renderer)
@@ -413,7 +383,6 @@ function paintOrbit(s,spot){
   ctx.clearRect(0,0,w,h)
   const pts={}
   currentIds.forEach((k,i)=>{const p=r.points[i];if(p?.depth>0)pts[k]=p})
-  const marks=sprites[Number(appearance==='dawn')]
   if(gradeFocus){
     ctx.save();ctx.fillStyle=tones[appearance][1];ctx.globalAlpha=.78;ctx.fillRect(0,0,w,h)
     ctx.globalAlpha=1;ctx.globalCompositeOperation='destination-out'
@@ -452,14 +421,6 @@ function paintOrbit(s,spot){
       ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=stroke;ctx.arc(p.x,p.y,distance,-Math.PI/2,Math.PI*2*end-Math.PI/2);ctx.stroke()
     }
     ctx.globalAlpha=!gradeFocus&&n.isolated&&boardHover!==id?(s.core.model.layout.nodes.get(id)?.restAlpha??1):1
-    if(marks[grade]){
-      const size=Math.max(gradeFocus?44:grade==='A'?28:32,Math.min(52,p.radius*5))
-      ctx.save()
-      if(!gradeFocus)ctx.globalAlpha*=(spot.size&&!spot.has(id) ? .25 : markerAlpha(r.labels,p))
-      if(boardHover&&boardHover!==id)ctx.globalAlpha*=.45
-      ctx.drawImage(marks[grade],p.x-size/2,p.y-size/2,size,size)
-      ctx.restore()
-    }
     if(gradeFocus)continue
     if(n.local&&b?.pages&&(!spot.size||spot.has(id))){
       circle(rad,'#bce8ff66',2.3);circle(rad,'#b8fff0',2.6,percent(b)/100)
