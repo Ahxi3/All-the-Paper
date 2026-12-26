@@ -110,6 +110,18 @@ def links(rows):
 
 jobs={};q=queue.Queue()
 leases={}
+slots=threading.Condition()
+active=0
+MAX_PARALLEL=4
+def saved_parallel():
+    try:value=int(pref('translation.parallel','2'))
+    except (TypeError,ValueError):return 2
+    return value if 1<=value<=MAX_PARALLEL else 2
+parallel=saved_parallel()
+def start_workers():
+    for _ in range(MAX_PARALLEL):
+        threading.Thread(target=worker,daemon=True).start()
+
 def reserve(i):
     file=(HOME/i/'translate.lock').open('a+b')
     try:
@@ -170,17 +182,24 @@ def translate(i,cfg):
             if proc.wait() or not result:raise ValueError(error)
         a,b=result
         if not all(Path(t).resolve().is_relative_to(Path(tmp)) and Path(t).is_file() for t in result):raise ValueError('缺少译文或双语 PDF。')
-        ingest(src,a,b)
+        # Only PDF extraction and publication share the application's file state.
+        with files_lock:ingest(src,a,b)
 def worker():
+    global active
     while True:
-        i,cfg=q.get()
+        with slots:
+            slots.wait_for(lambda: active<parallel and not q.empty())
+            i,cfg=q.get_nowait()
+            active+=1
         try:
             report(i,'启动 BabelDOC');translate(i,cfg);report(i,'已译并入库')
         except Exception as e:report(i,'失败 · '+(str(e) if type(e)==ValueError else '文件或翻译引擎异常'))
         finally:
-            lease=leases.pop(i,None)
-            if lease:lease.close()
-            q.task_done()
+            with slots:
+                leases.pop(i).close()
+                active-=1
+                q.task_done()
+                slots.notify_all()
 def ask(cfg,prompt,image=None):
     if cfg.get('mode') in providers.NAMES:return providers.cli(cfg,prompt,image)
     if image:prompt=[dict(type='text',text=prompt),dict(type='image_url',image_url=dict(url='data:image/png;base64,'+base64.b64encode(image).decode()))]
@@ -421,7 +440,16 @@ class Api(study.build_reader(db,docpath,pdf,ask,config)):
         edges=semantic+[x for x in links(rows) if frozenset(x[:2]) not in seen]
         published=publications.attach(rows,sources)
         with db() as c:pins=dict(c.execute('select paper,rank from reader_pins'))
-        return dict(theme=pref('theme','night'),rows=rows,pins=pins,edges=edges,jobs=statuses(),sources=sources,mode=mode(),discovery=version,published=published)
+        return dict(theme=pref('theme','night'),rows=rows,pins=pins,edges=edges,jobs=statuses(),parallel=parallel,sources=sources,mode=mode(),discovery=version,published=published)
+    def set_parallel(self,value):
+        global parallel
+        if type(value) is not int or not 1<=value<=MAX_PARALLEL:
+            raise ValueError(f'并行篇数必须在 1 到 {MAX_PARALLEL} 之间。')
+        with slots:
+            put_pref('translation.parallel',str(value))
+            parallel=value
+            slots.notify_all()
+        return value
     def status(self):return statuses()
     def add(self,auto):
         paths=window.create_file_dialog(webview.FileDialog.OPEN,allow_multiple=True,file_types=('PDF (*.pdf)',))
@@ -430,10 +458,11 @@ class Api(study.build_reader(db,docpath,pdf,ask,config)):
         paper(i);c=config()
         if c.get('mode') in providers.NAMES:providers.check(c)
         if not c['model']:raise ValueError('请先在模型设置中保存配置。')
-        if jobs.get(i,'').startswith(('排队','启动','翻译中')):return
-        with files_lock:
+        with slots:
+            if i in leases:return
             leases[i]=reserve(i)
             report(i,'排队中');q.put((i,c))
+            slots.notify()
     def view(self,i,name):
         paper(i)
         if name in ('original','zh','dual'):providers.open_file(str(HOME/i/(name+'.pdf')))
@@ -444,7 +473,7 @@ class Api(study.build_reader(db,docpath,pdf,ask,config)):
 def html():
     return (ROOT/'index.html').read_text(encoding='utf-8-sig').replace('/*SEARCHJS*/',(ROOT/'search.js').read_text(encoding='utf-8-sig')).replace('/*SEARCHCSS*/',(ROOT/'search.css').read_text(encoding='utf-8-sig')).replace('/*APPJS*/',(ROOT/'app.js').read_text(encoding='utf-8-sig')).replace('/*APPCSS*/',(ROOT/'app.css').read_text(encoding='utf-8-sig')).replace('/*DESKJS*/',(ROOT/'desk.js').read_text(encoding='utf-8-sig')).replace('/*DESKCSS*/',(ROOT/'desk.css').read_text(encoding='utf-8-sig')).replace('/*PUBJS*/',(ROOT/'publication.js').read_text(encoding='utf-8-sig')).replace('/*PUBCSS*/',(ROOT/'publication.css').read_text(encoding='utf-8-sig')).replace('/*MEMJS*/',(ROOT/'memory.js').read_text(encoding='utf-8-sig')).replace('/*MEMCSS*/',(ROOT/'memory.css').read_text(encoding='utf-8-sig')).replace("/*STUDYJS*/",(ROOT/'study.js').read_text(encoding='utf-8-sig')).replace("/*STUDYCSS*/",(ROOT/'study.css').read_text(encoding='utf-8-sig')).replace('/*STRATA*/' ,(ROOT/'strata.js').read_text(encoding='utf8'))
 if __name__=='__main__':
-    threading.Thread(target=worker,daemon=True).start()
+    start_workers()
     discovery_queue.start()
     publications.start()
     window=webview.create_window('ATP-all the paper · 1',html=html(),js_api=Api(),width=1320,height=860,min_size=(990,700),frameless=True,easy_drag=False)

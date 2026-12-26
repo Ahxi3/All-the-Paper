@@ -50,4 +50,7 @@ body[data-tone=dawn] #options .prime{color:white}
 body[data-tone=dawn] .reader,body[data-tone=dawn] dialog.memory{background:var(--surface)}
 body[data-tone=dawn] .sheet{color:#283645}
 body[data-tone=dawn] #board .readAgain+.readAgain,body[data-tone=dawn] #board .period{border-color:var(--line)}
-
+#translationBar :is(h3,label,#activity){flex:none;white-space:nowrap}
+#translationBar #batch{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#translationBar label{font-size:13px;color:var(--muted)}
+#translationBar select{font-size:13px;color:var(--fg);background:var(--button);border-color:var(--line);padding:6px 10px;margin-left:5px}

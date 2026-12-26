@@ -74,6 +74,11 @@ def smoke():
                     applyPublications(saved)
                     return ok&&reset&&!gradeFocus&&(!scene||shape()==='bead')&&document.querySelector('#gradeKey [data-grade=B]').disabled
                 })()""")
+                win.evaluate_js("go(1);void 0")
+                check('$("parallel")?.value==="2"')
+                win.evaluate_js('$("parallel").value="3";$("parallel").dispatchEvent(new Event("change"));void 0')
+                check('data.parallel===3&&!$("parallel").disabled')
+                assert app.saved_parallel()==3
                 win.evaluate_js("settingsPage('tone');void 0")
                 check('document.querySelectorAll(".tone").length===4')
                 win.evaluate_js("$('dlg').close();go(3);void 0")

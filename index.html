@@ -146,10 +146,29 @@ function nodeButtons(){return Object.values(nodes).map((x,j)=>`<button class="bo
 </script>
 <script>
 function translate(){
- $('content').innerHTML=`<div class="center"><div id="drop"><svg width="48" height="48" fill="none" stroke="#7de2ca" stroke-width="2"><path d="M8 5H30L40 15V43H8ZM29 5V16H40M24 36V20M17 27L24 20L31 27"/></svg><h2>把英文论文 PDF 拖到这里</h2><p>自动翻译并入库 · 保留原文、中文和双语版本</p><div class="row" style="justify-content:center"><button class="prime" onclick="add(true)">选择 PDF</button><button onclick="add(true,true)">导入文件夹</button></div><p style="margin-bottom:0"><small>含子文件夹 · 跳过已译论文 · 消耗${' '+(clients[config.mode]||'API')+' 用量'}</small></p></div><div class="row"><h3>翻译任务</h3><small id="batch"></small></div><div id="jobs"></div></div>`
+ $('content').innerHTML=`<div class="center"><div id="drop"><svg width="48" height="48" fill="none" stroke="#7de2ca" stroke-width="2"><path d="M8 5H30L40 15V43H8ZM29 5V16H40M24 36V20M17 27L24 20L31 27"/></svg><h2>把英文论文 PDF 拖到这里</h2><p>自动翻译并入库 · 保留原文、中文和双语版本</p><div class="row" style="justify-content:center"><button class="prime" onclick="add(true)">选择 PDF</button><button onclick="add(true,true)">导入文件夹</button></div><p style="margin-bottom:0"><small>含子文件夹 · 跳过已译论文 · 消耗${' '+(clients[config.mode]||'API')+' 用量'}</small></p></div><div class="row" id="translationBar">
+ <h3>翻译任务</h3><small id="activity"></small><small class="grow" id="batch"></small>
+ <label>同时翻译 <select id="parallel" onchange="changeParallel(this)">
+ ${[1,2,3,4].map(n=>`<option value="${n}" ${data.parallel===n?'selected':''}>${n} 篇</option>`).join('')}
+ </select></label></div><div id="jobs"></div></div>`
  jobs()
 }
-function jobs(){if(!$('jobs'))return;$('jobs').innerHTML=data.rows.map(r=>{
+async function changeParallel(el){
+ el.disabled=true
+ try{
+   const value=await api.set_parallel(Number(el.value))
+   data.parallel=value
+   if($('parallel'))$('parallel').value=value
+ }catch{el.value=data.parallel;msg('并行篇数未能保存')}
+ finally{el.disabled=false}
+}
+function jobs(){
+ if(!$('jobs'))return
+ const states=Object.values(data.jobs)
+ const running=states.filter(s=>/^(启动|翻译中)/.test(s)).length
+ const queued=states.filter(s=>s.startsWith('排队')).length
+ $('activity').textContent=running||queued?'翻译中 '+running+' · 排队 '+queued:''
+ $('jobs').innerHTML=data.rows.map(r=>{
  let status=data.jobs[r.id]||(r.translated?'已翻译':'仅原文'),busy=/^排队|^翻译中|^启动/.test(status)
  return `<div class="job row"><strong>${e(r.title)}${pubLine(r.id,"link")}</strong><small>${e(status)}</small>${busy?'':`<button onclick="start('${r.id}')">${r.translated?'重新翻译':'翻译'}</button>`}<button class="link" onclick="read('${r.id}')">阅读</button><button class="link" onclick="api.folder('${r.id}')">文件夹</button></div>`}).join('')}
 async function start(id){if(data.rows.find(x=>x.id==id).translated&&!confirm('重新翻译会消耗模型用量，完成后替换库内译文。继续？'))return;await api.start(id);data.jobs=await api.status();go(1)}

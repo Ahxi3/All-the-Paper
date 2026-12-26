@@ -66,6 +66,44 @@ class Atlas(unittest.TestCase):
         (a.HOME/'abc').mkdir(exist_ok=True)
         with a.reserve('abc'):self.assertRaises(ValueError,a.reserve,'abc')
         with a.reserve('abc'):pass
+    def test_parallel(self):
+        a=self.a
+        ids=['one','two','three','four']
+        for i in ids:(a.HOME/i).mkdir()
+        begun={i:threading.Event() for i in ids}
+        release={i:threading.Event() for i in ids}
+        def run(i,cfg):
+            begun[i].set()
+            if not release[i].wait(10):raise TimeoutError()
+            if i=='two':raise ValueError('test')
+        for value in (0,5,1.5,True):self.assertRaises(ValueError,self.api.set_parallel,value)
+        a.start_workers()
+        with patch.object(a,'paper'),patch.object(a,'config',return_value={'model':'mock'}),patch.object(a,'translate',run):
+            try:
+                for i in ids:self.api.start(i)
+                self.assertTrue(begun['one'].wait(3) and begun['two'].wait(3))
+                self.api.start('one')
+                self.assertEqual(a.q.unfinished_tasks,4)
+                self.assertEqual(a.jobs['three'],'排队中')
+                self.api.set_parallel(3)
+                self.assertEqual(a.saved_parallel(),3)
+                self.assertTrue(begun['three'].wait(3))
+                self.api.set_parallel(1)
+                release['two'].set()
+                release['three'].set()
+                with a.slots:
+                    self.assertTrue(a.slots.wait_for(lambda:a.active==1,3))
+                    self.assertFalse(begun['four'].is_set())
+                release['one'].set()
+                self.assertTrue(begun['four'].wait(3))
+            finally:
+                for event in release.values():event.set()
+                with a.slots:self.assertTrue(a.slots.wait_for(lambda:not a.leases,5))
+                self.api.set_parallel(2)
+        self.assertEqual(a.jobs['two'],'失败 · test')
+        self.assertEqual(a.jobs['four'],'已译并入库')
+        self.assertEqual(a.q.unfinished_tasks,0)
+        with a.reserve('two'):pass
     def test_web(self):
         text=self.a.html()
         self.assertIn('activateModel',text)
