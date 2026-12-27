@@ -53,6 +53,98 @@ class Atlas(unittest.TestCase):
         for r in results:self.assertFalse(r.get('isError'))
         self.assertIn('中文',results[3]['content'][0]['text'])
         self.assertIn('Note',results[4]['content'][0]['text'])
+    def test_control_mcp(self):
+        from atp import bridge, mcp, integrations
+        from unittest.mock import Mock
+        a = self.a
+        with a.pdf.open() as doc:
+            doc.new_page().insert_text((80,80),'A new paper')
+            doc.set_metadata({'title':'A new paper'})
+            local=a.HOME/'sample.pdf'
+            doc.save(local)
+        events=[]
+        stop=threading.Event()
+        def notify(event,**args):events.append((event,args))
+        control=threading.Thread(target=bridge.serve,args=(self.api,notify,stop),daemon=True)
+        control.start()
+        self.addCleanup(control.join,3)
+        self.addCleanup(stop.set)
+
+        def call(name,fail=False,**args):
+            req=dict(method='tools/call',id=9,params=dict(name=name,arguments=args))
+            body=mcp.handle(req,True)['result']
+            self.assertEqual(bool(body.get('isError')),fail,body)
+            if not fail:return json.loads(body['content'][0]['text'])
+        tools=mcp.handle(dict(id=1,method='tools/list'),True)['result']['tools']
+        self.assertEqual(len(tools),14)
+        self.assertIn('--control',integrations.manifest(True))
+        self.assertNotIn('--control',integrations.manifest())
+        denied=mcp.handle(dict(id=2,method='tools/call',params=dict(name='import_pdf',arguments=dict(path=str(local)))))
+        self.assertTrue(denied['result']['isError'])
+        with patch.object(bridge,'launch',side_effect=AssertionError('desktop already running')):
+            call('import_pdf',True,path='relative.pdf')
+            call('import_papers',True,papers=['x'],translate='false')
+            call('pin_paper',True,id='../invalid')
+            call('import_papers',True,papers=[],command='ignored')
+            i=call('import_pdf',path=str(local))['results'][0]['id']
+            self.assertEqual(call('import_pdf',path=str(local))['summary'],{'existing':1})
+            self.assertTrue(call('pin_paper',id=i)['pinned'])
+            self.assertFalse(call('pin_paper',id=i,enabled=False)['pinned'])
+            call('add_note',True,id=i,content='out of bounds',page=2)
+            call('add_note',id=i,content='first')
+            call('add_note',id=i,content='second')
+            self.assertEqual([x['content'] for x in call('paper_notes',id=i)['annotations']],['first','second'])
+            call('open_paper',True,id=i,version='zh')
+            call('open_paper',id=i)
+            self.assertEqual(events[-1],('open',dict(id=i,version='original',page=1)))
+            with patch.object(self.api,'start') as submit:
+                call('translate_papers',ids=[i,i])
+                submit.assert_called_once_with(i)
+            self.assertEqual(call('translation_status',ids=[i])['translations'][i],'未翻译')
+            with a.db() as c:
+                rec=[dict(a='2501.01234',title='Future work',reason='example',base=1.)]
+                c.execute('update papers set rec=? where id=?',(json.dumps(rec),i))
+            self.assertEqual(call('recommend_papers',id=i)['recommendations'][0]['source'],'2501.01234')
+            self.assertEqual(call('get_graph',id=i)['edges'][0]['type'],'recommendation')
+            with patch.object(self.api,'search_papers',return_value=dict(source='OpenAlex',rows=[])):
+                self.assertEqual(call('search_online',query='test')['rows'],[])
+            with patch.object(bridge,'WAIT',0):
+                task=call('translation_status',ids=[i])
+            if 'task_id' in task:
+                import time
+                time.sleep(.4)
+                self.assertIn('translations',call('translation_status',task_id=task['task_id']))
+
+    def test_conversation_batch(self):
+        from atp import operations
+        a=self.a
+        pdf=a.HOME/'remote.pdf'
+        with a.pdf.open() as doc:
+            doc.new_page().insert_text((70,100),'Paper imported from conversation')
+            doc.save(pdf)
+        def download(key):
+            if key=='10.1111/closed':raise ValueError('没有开放版')
+            return a.ingest(pdf,source=key)
+        def lookup(text):
+            rows=[dict(title=text,key='2404.12345')]
+            if text=='Ambiguous':rows.append(dict(title=text,key='10.1111/b'))
+            return dict(rows=rows)
+        args=dict(papers=['https://arxiv.org/pdf/2404.12345v2.pdf','arXiv:2404.12345','Ambiguous',
+                          'https://doi.org/10.1111/closed','https://example.invalid/no.pdf'],
+                  translate=True,pin_ccf_a=True)
+        with patch.object(self.api,'download',side_effect=download) as fetch, \
+             patch.object(self.api,'search_papers',side_effect=lookup),patch.object(self.api,'start') as start:
+            a.publications.save('2404.12345',dict(level='A'),600)
+            result=operations.import_batch(self.api,args,False,lambda *_:None,lambda *_:None)
+            self.assertEqual(result['summary'],dict(imported=1,existing=1,ambiguous=1,failed=2))
+            self.assertEqual(fetch.call_count,2)
+            item=result['results'][0]
+            start.assert_called_once_with(item['id'])
+            self.assertEqual(item['pin_result'],'pinned')
+            self.assertEqual(operations.lookup_title(self.api,'A matched exact title')['source'],'2404.12345')
+            self.assertEqual(operations.source_key('10.48550/arXiv.2404.12345v2'),'2404.12345')
+
+
     def test_model(self):
         a=self.a
         with patch.object(a.providers,'locate',return_value='test'),patch.object(a.providers,'check'),patch.object(a.providers,'cli',return_value='OK') as run:
@@ -110,7 +202,7 @@ class Atlas(unittest.TestCase):
         self.assertIn('resumeMotion',text)
         self.assertNotIn('/*APPJS*/',text)
         self.assertNotIn('/*SEARCHJS*/',text)
-        self.assertIn('ATP-all the paper · 1.1.0',text)
+        self.assertIn('ATP-all the paper · 1.2.0',text)
         self.assertIn('function starChart(',text)
         self.assertIn('aria-label="ATP"',text)
         for marker in ('/*SKYJS*/','/*SKYCSS*/','<!--ATP-->','/*VERSION*/'):

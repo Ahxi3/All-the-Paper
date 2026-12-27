@@ -274,6 +274,7 @@ function liftHold(){
  if(waitingBoard&&$('board')){const d=waitingBoard;waitingBoard=null;installBoard(d)}
 }
 function leaveHover(){
+ if(sky){liftHold();return}
  clearTimeout(holdRelease)
  if(!tipHover)holdRelease=setTimeout(()=>{if(!tipHover&&boardHover)liftHold()},220)
 }

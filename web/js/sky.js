@@ -7,6 +7,31 @@ const skyPatterns={
  5:[[0,0],[-.57,-.54],[.57,-.54],[-.57,.54],[.57,.54]],
  6:[[-.61,-.46],[0,-.46],[.61,-.46],[-.61,.46],[0,.46],[.61,.46]]
 }
+function skyLayout(groups){
+ const pattern=skyPatterns[groups.length]
+ const largest=Math.max(1,...groups.map(g=>g.length))
+ // Area tracks paper count, with some space left for very small groups.
+ const weights=groups.map(g=>Math.sqrt(.07+.93*g.length/largest))
+ let scale=.87
+ for(let i=0;i<groups.length;i++){
+  const [x,y]=pattern[i]
+  for(let j=0;j<i;j++){
+   const [u,v]=pattern[j]
+   scale=Math.min(scale,.95*Math.hypot(x-u,y-v)/(weights[i]+weights[j]))
+  }
+ }
+ // Recenter the occupied bounds so a large off-center theme can use more room.
+ const radii=weights.map(w=>scale*w)
+ const bounds=[0,1].map(axis=>{
+  const lo=Math.min(...pattern.map((c,i)=>c[axis]-radii[i]))
+  const hi=Math.max(...pattern.map((c,i)=>c[axis]+radii[i]))
+  return {center:(lo+hi)/2,span:hi-lo}
+ })
+ const fit=Math.min(1,1.84/Math.max(bounds[0].span,bounds[1].span))
+ return pattern.map(([x,y],i)=>({
+  x:(x-bounds[0].center)*fit,y:(y-bounds[1].center)*fit,radius:radii[i]*fit
+ }))
+}
 const motionMedia=matchMedia('(prefers-reduced-motion: reduce)')
 function skyMotion(){return desk?.options.motion!==false&&!motionMedia.matches}
 function motionButton(){
@@ -50,13 +75,12 @@ function starChart(map,items,links,spot){
  const points=new Map(), groups=[], edges=[], abort=new AbortController()
  const all=Object.keys(nodes),index=new Map(all.map((id,i)=>[id,i]))
  const clustered=!timeOpen&&desk?.options.cluster&&desk.themes.length>1
- const count=clustered?desk.themes.length:1, centers=skyPatterns[count]||skyPatterns[1]
- const extent=[0,.87,.46,.43,.425,.38,.30][count]||.38
+ const count=clustered?desk.themes.length:1
  const years=[...new Set(items.map(n=>n.year||0))].sort((a,b)=>(a||Infinity)-(b||Infinity))
  const light=appearance==='dawn',colors=light?skyColors:palette
- let zoom=1,dx=0,dy=0,drag=null,frame=0,previous=0,age=0,orbit=0,speed=0
+ let zoom=1,dx=0,dy=0,drag=null,frame=0,previous=0,age=0,orbit=0
  let dirty=true,width=0,height=0,ratio=1,shown=0,showEdges=0
- const duration=850,initial=!previousSky.size
+ const duration=850,initial=!previousSky.size,hoverScale=1.35
  for(let j=0;j<count;j++)groups.push([])
  for(const n of items){
   const j=themeMap[n.id]||0
@@ -73,14 +97,17 @@ function starChart(map,items,links,spot){
  const priority=p=>(p.n.local?10000:p.n.layer==='rec'?1000:0)+p.near.size
  const order=[...points.values()].sort((a,b)=>priority(b)-priority(a))
  const byYear=new Map()
+ const layout=skyLayout(groups)
  groups.forEach((group,j)=>{
   group.sort((a,b)=>priority(b)-priority(a))
-  const [cx,cy]=centers[j]
+  const center=layout[j]
   group.forEach((p,i)=>{
    const a=i*2.399963+j*1.62
-   const r=i?extent*(.28+.72*Math.sqrt(i/group.length)):0
+   const distance=i ? .28+.72*Math.sqrt(i/group.length) : 0
+   const r=center.radius*distance
+   p.center=center
    p.root=!timeOpen&&i===0
-   p.phase=a+j;p.u=cx+r*Math.cos(a);p.v=cy+r*Math.sin(a)
+   p.phase=a+j;p.u=center.x+r*Math.cos(a);p.v=center.y+r*Math.sin(a)
    if(timeOpen){
     const y=p.n.year||0,col=years.indexOf(y),row=byYear.get(y)||0
     byYear.set(y,row+1)
@@ -88,7 +115,8 @@ function starChart(map,items,links,spot){
     p.v=1.64*((row*.618034+.5)%1)-.82
    }
    p.faint=!p.near.size?Math.max(.22,1-.82*(p.u*p.u+p.v*p.v)):1
-   p.base=p.root?(group.length>1?14:10):p.n.local?8:p.n.layer==='rec'?6:3+Math.min(3,p.near.size*.6)
+   if(timeOpen)p.base=p.n.local?8:p.n.layer==='rec'?6:3+Math.min(3,p.near.size*.6)
+   else p.base=p.root?Math.min(14,9+Math.sqrt(group.length)):9-6.6*distance**1.4
    p.title=p.root&&clustered?desk.themes[j].name:p.n.title.split(':')[0]
    p.badge=desk?.books[p.id]
    if(!p.from){
@@ -127,9 +155,7 @@ function starChart(map,items,links,spot){
   const elapsed=previous?now-previous:0
   if(!dirty&&elapsed<(items.length>700?48:31)){schedule();return}
   const dt=Math.min(65,elapsed);previous=now;dirty=false
-  if(!moving||resting)speed=0
-  else speed=Math.min(1,speed+dt/850)
-  orbit+=speed*dt
+  if(moving&&!resting)orbit+=dt
   if(!skyMotion())age=duration
   else if(!resting&&moving)age+=dt
   draw(moving?now:0)
@@ -141,18 +167,26 @@ function starChart(map,items,links,spot){
   dy=y-height/2+(dy-y+height/2)*v/zoom
   zoom=v;$('zoomLabel').textContent=Math.round(zoom*100)+'%';invalidate()
  }
+ function canvasPoint(e){
+  // Use the same viewport units on scaled WebViews, including fractional zoom.
+  const rect=canvas.getBoundingClientRect()
+  return [(e.clientX-rect.left)*canvas.width/(rect.width*ratio),
+          (e.clientY-rect.top)*canvas.height/(rect.height*ratio)]
+ }
  function hit(e){
-  let best=null,d=Infinity
+  const [x,y]=canvasPoint(e)
+  // Test in front-to-back paint order. Canvas hit coordinates are device pixels.
   for(const p of order){
-   if(!p.match||p.alpha<.15)continue
-   const r=(p.x-e.offsetX)**2+(p.y-e.offsetY)**2
-   if(r<d&&r<(p.radius+6)**2){best=p;d=r}
+   if(!p.match||!p.radius||p.alpha<.15)continue
+   if(Math.abs(p.x-x)>1.5*p.radius||Math.abs(p.y-y)>1.5*p.radius)continue
+   glyphPath(p)
+   if(ctx.isPointInPath(x*ratio,y*ratio))return p
   }
-  return best
+  return null
  }
  on(canvas,'wheel',ev=>{
   ev.preventDefault();if(boardHover)liftHold()
-  zoomTo(zoom*(ev.deltaY<0?1.1:1/1.1),ev.offsetX,ev.offsetY)
+  zoomTo(zoom*(ev.deltaY<0?1.1:1/1.1),...canvasPoint(ev))
  })
  on(canvas,'pointerdown',ev=>{
   if(ev.button!==0)return
@@ -166,8 +200,8 @@ function starChart(map,items,links,spot){
   }
   const p=hit(ev)
   canvas.style.cursor=p?'pointer':'grab'
-  nodeHover(p?{id:p.id,pointer:{x:ev.offsetX,y:ev.offsetY}}:null)
-  invalidate()
+  const gap=p ? Math.ceil(p.base*Math.sqrt(zoom)*hoverScale*1.5)+8 : 0
+  nodeHover(p?{id:p.id,pointer:{x:p.x,y:p.y,gap}}:null)
  })
  on(canvas,'pointerleave',()=>{if(boardHover)leaveHover()})
  on(canvas,'pointerup',ev=>{
@@ -197,9 +231,9 @@ function starChart(map,items,links,spot){
   ctx.lineWidth=1.4;ctx.strokeStyle=g;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+104,y-50);ctx.stroke()
   ctx.fillStyle=light?'#70a6ff':'#dbf2ff';ctx.beginPath();ctx.arc(x,y,2,0,2*Math.PI);ctx.fill()
  }
- function glyph(p){
+ function glyphPath(p){
   const x=p.x,y=p.y,r=p.radius
-  ctx.fillStyle=p.color;ctx.beginPath()
+  ctx.beginPath()
   switch(p.n.grade){
    case 'A':
     for(let i=0;i<10;i++){
@@ -211,7 +245,6 @@ function starChart(map,items,links,spot){
    case 'C':ctx.moveTo(x,y-r*1.3);ctx.lineTo(x+r*1.22,y+r);ctx.lineTo(x-r*1.22,y+r);break
    default:ctx.arc(x,y,r,0,Math.PI*2)
   }
-  ctx.fill()
  }
  function draw(now){
   const hover=points.get(boardHover),ox=width/2+dx,oy=height/2+dy+5
@@ -223,19 +256,19 @@ function starChart(map,items,links,spot){
   ctx.textBaseline='alphabetic'
   meteor()
   for(const p of order){
-   const center=centers[clustered?p.g:0]
-   const x=p.u-center[0],y=p.v-center[1]
-   const u=center[0]*tiltX-center[1]*tiltY+x*cos-y*sin
-   const v=center[0]*tiltY+center[1]*tiltX+x*sin+y*cos
+   const center=p.center
+   const x=p.u-center.x,y=p.v-center.y
+   const u=center.x*tiltX-center.y*tiltY+x*cos-y*sin
+   const v=center.x*tiltY+center.y*tiltX+x*sin+y*cos
    const start=p.from||p.start
    p.posX=start.u*(1-f)+u*f;p.posY=start.v*(1-f)+v*f
    const drift=timeOpen?0:Math.min(1,orbit/600)*3
    p.x=ox+sx*p.posX+drift*Math.sin(orbit*.00078+p.phase)
    p.y=oy+sy*p.posY+drift*Math.cos(orbit*.00062+p.phase)
-   p.radius=p.base*Math.sqrt(zoom)*(hover===p?1.35:1)
+   p.radius=p.base*Math.sqrt(zoom)*(hover===p?hoverScale:1)
    p.alpha=(p.from?1:Math.min(1,f*1.4))*(p.match?hover&&p!==hover&&!hover.near.has(p)?.27:p===hover?1:p.faint:.085)
    if(p.root){
-    const r=Math.max(100,Math.min(sx,sy)*extent*1.4)
+    const r=Math.max(42,Math.min(sx,sy)*center.radius*1.4)
     const g=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,r)
     g.addColorStop(0,p.color+(light?'24':'30'));g.addColorStop(1,p.color+'00')
     ctx.globalAlpha=spot.size&&!p.match?.12:.95
@@ -270,7 +303,7 @@ function starChart(map,items,links,spot){
   for(let i=order.length-1;i>=0;i--){
    const p=order[i]
    ctx.globalAlpha=p.alpha*({A:1,neutral:.93,B:.85,C:.74}[p.n.grade]||1)
-   glyph(p)
+   ctx.fillStyle=p.color;glyphPath(p);ctx.fill()
    if(p.badge?.pages){
     ctx.strokeStyle=p.color;ctx.lineWidth=2;ctx.beginPath()
     ctx.arc(p.x,p.y,p.radius*1.55+4,-Math.PI/2,Math.PI*(percent(p.badge)/50-.5));ctx.stroke()

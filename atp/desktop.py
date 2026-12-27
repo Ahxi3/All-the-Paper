@@ -48,8 +48,12 @@ def extract(file):
         if not d.is_pdf or d.needs_pass or not len(d):raise ValueError('无法读取 PDF，请检查文件或移除密码。')
         body='\n'.join(p.get_text() for p in d)
         title=(d.metadata.get('title') or '').strip()
-        if not title or title.lower()=='untitled':
-            spans=[s for b in d[0].get_text('dict',flags=0)['blocks'] for l in b.get('lines',[]) for s in l['spans'] if s['bbox'][1]<350 and len(s['text'].strip())>3]
+        if not title or title.lower()=='untitled' or re.match(r'(?i)^arxiv\s*:',title):
+            # Vertical arXiv stamps often have a larger font than the paper title.
+            spans=[s for b in d[0].get_text('dict',flags=0)['blocks']
+                   for l in b.get('lines',[]) if abs(l['dir'][0])>.9
+                   for s in l['spans'] if s['bbox'][1]<350 and len(s['text'].strip())>3
+                   and not re.match(r'(?i)^\s*arxiv\s*:',s['text'])]
             title=max(spans,key=lambda s:s['size'])['text'] if spans else Path(file).stem
         author=d.metadata.get('author') or ''
     parts=re.split(r'(?im)^\s*(?:\d+\.?\s*)?(?:references|bibliography|参考文献)\s*$',body,maxsplit=1)
@@ -258,7 +262,7 @@ class Api(study.build_reader(db,docpath,pdf,ask,config)):
         from . import integrations
         with db() as c:r=c.execute('select url,model from settings where id=1').fetchone()
         return dict(current=mode(),theme=pref('theme','dawn'),models={k:pref('model.'+k) for k in providers.NAMES},
-                    api=dict(r) if r else dict(url='https://api.openai.com/v1',model=''),manifest=integrations.manifest())
+                    api=dict(r) if r else dict(url='https://api.openai.com/v1',model=''),manifest=integrations.manifest(),control_manifest=integrations.manifest(True),version=__version__)
     def detect(self):
         providers.find.cache_clear()
         return {k:bool(pref('path.'+k) and Path(pref('path.'+k)).is_file() or providers.find(k)) for k in providers.NAMES}
@@ -299,9 +303,13 @@ class Api(study.build_reader(db,docpath,pdf,ask,config)):
             c.execute('insert or replace into preference values(1,?)',(name,))
         workspace.retry=0
         return name
-    def register_mcp(self,name):
+    def register_mcp(self,name,control=False):
         from . import integrations
-        integrations.install(name,pref('path.'+name))
+        integrations.install(name,pref('path.'+name),control is True)
+    def control_event(self):
+        return events.next()
+    def control_ack(self,token,ok):
+        events.complete(token,ok)
     def frame(self,action,x=0,y=0):
         if action=='close':window.destroy()
         elif action=='min':window.minimize()
@@ -480,11 +488,56 @@ def html():
             page=page.replace(f'/*{tag}{ext.upper()}*/',asset.read_text(encoding='utf-8-sig'))
     return page.replace('/*STRATA*/',(web/'vendor/strata.js').read_text(encoding='utf8'))
 
+class DesktopEvents:
+    def __init__(self):
+        self.pending=queue.Queue()
+        self.waiters={}
+        self.lock=threading.Lock()
+
+    def notify(self,action,**args):
+        token=uuid.uuid4().hex
+        event=threading.Event()
+        with self.lock:
+            self.waiters[token]=event
+        self.pending.put(dict(token=token,action=action,**args))
+        try:
+            try:
+                window.run_js('window.drainControl?.()')
+            except Exception:
+                pass  # A starting window also drains once its library is loaded.
+            if not event.wait(15) or not getattr(event,'success',False):
+                if action=='open':
+                    raise ValueError('阅读器尚未就绪，请关闭弹窗后重试')
+        finally:
+            with self.lock:self.waiters.pop(token,None)
+
+    def next(self):
+        while True:
+            try:item=self.pending.get_nowait()
+            except queue.Empty:return None
+            with self.lock:
+                if item['token'] in self.waiters:return item
+
+    def complete(self,token,ok):
+        with self.lock:
+            event=self.waiters.get(token)
+            if event:
+                event.success=ok
+                event.set()
+
+
+events=DesktopEvents()
+
 def main():
     global window
     start_workers()
     discovery_queue.start()
     publications.start()
-    window=webview.create_window(f'ATP-all the paper · {__version__}',html=html(),js_api=Api(),width=1320,height=860,min_size=(990,700),frameless=True,easy_drag=False)
+    from . import bridge
+    api=Api()
+    window=webview.create_window(f'ATP-all the paper · {__version__}',html=html(),js_api=api,width=1320,height=860,min_size=(990,700),frameless=True,easy_drag=False)
+    stop=threading.Event()
+    window.events.closed+=stop.set
+    threading.Thread(target=bridge.serve,args=(api,events.notify,stop),daemon=True).start()
     window.events.closing+=lambda: False if q.unfinished_tasks and not window.create_confirmation_dialog('仍有翻译任务','退出后需要重新翻译，确认退出？') else True
     webview.start(gui='cocoa' if providers.MAC else 'edgechromium',private_mode=True)

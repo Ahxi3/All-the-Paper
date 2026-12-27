@@ -78,8 +78,8 @@ function hint(info){
   let next=n.next.map(id=>nodes[id].why.find(x=>x.from===n.id)?.tag).filter(Boolean)
   box.innerHTML=`<small class="tag">${n.local?'馆藏 · 点击阅读':n.why.length?'推荐 · 点击下载并阅读':'引文 · 点击下载并阅读'}</small><strong>${e(n.title)}</strong>${desk?.themes[themeMap[n.id]]?`<small>${e(desk.themes[themeMap[n.id]].name)}</small>`:""}${pubLine(pubNode(n),"full")}${reasons(n)}${next.length?'<div class="rWhy"><small>建议延伸方向</small><p>'+e(next.join(' · '))+'</p></div>':''}`
  }
- let {x,y}=info.pointer,host=$('content'),w=box.offsetWidth,h=box.offsetHeight
- box.style.left=Math.max(10,x+14+w<host.clientWidth?x+14:x-14-w)+'px'
+ let {x,y,gap=14}=info.pointer,host=$('content'),w=box.offsetWidth,h=box.offsetHeight
+ box.style.left=Math.max(10,x+gap+w<host.clientWidth?x+gap:x-gap-w)+'px'
  box.style.top=Math.max(10,Math.min(host.clientHeight-h-10,y-35))+'px'
 }
 function discoveryLabel(){
@@ -126,7 +126,7 @@ async function go(t,book=null){
   try{await load()}catch(err){msg(err.message)}
   if(turn!==epoch)return
  }
- ;[home,translate,reader,searchPage][t]()
+ return [home,translate,reader,searchPage][t]()
 }
 function spreadLayout(data,opts){
  let l=layoutStrata(data,opts)
@@ -249,7 +249,7 @@ async function runSearch(q){
 function reader(){
  let r=cur()
  $('content').innerHTML=`<div class="reader"><div id="shelf" class="stack" style="display:${shelf?'flex':'none'}"><button onclick="add(false)">＋ 导入论文</button><input id="query" placeholder="搜索全文或笔记" oninput="librarySearch(this.value)"><div class="scroll" id="books"></div></div><div class="stack grow" style="min-width:0;gap:0">${r?`<div class="row tools"><button onclick="toggleShelf()" title="论文库">☰ 论文</button>${pinButton(r,true)}<select onchange="switchVersion(this.value)" id="ver"><option value="original">原文</option>${r.translated?'<option value="zh">中文</option>':''}${r.dual?'<option value="dual">双语</option>':''}</select>${r.translated?'':'<button id="readerStart" onclick="start(sel)">翻译</button>'}<button onclick="jump(-1)">‹</button><input type="number" min="1" id="page" style="width:64px" onchange="scrollPage(+this.value-1)"><small id="total"></small><button onclick="jump(1)">›</button><button onclick="scale(-.15)">−</button><button id="scale" onclick="scale(0)">适宽</button><button onclick="scale(.15)">＋</button><button class="push" onclick="searchPdf()">查找</button><button onclick="night=!night;$('pages').classList.toggle('night')">◐</button><button onclick="quickNote()" title="在当前阅读位置添加批注">＋ 笔记</button><button onclick="showPane('guide')" title="打开导读与笔记">✧ 导读</button></div><div id="pages" class="${night?'night':''}" tabindex="0"></div><div id="foot"><button id="markDone" onclick="markDone()">标为读完</button><span id="stageName"></span>　单击定位 · 拖动框选后提问或记笔记</div>`:'<div class="center"><button onclick="add(false)">导入第一篇论文</button></div>'}</div>${r?`<section id="studio"><div class="tabs"><button data-panel="guide" onclick="showPane('guide')">导读</button><button data-panel="notes" onclick="showPane('notes')">笔记 <span id="markCount"></span></button><button data-panel="qa" onclick="showPane('qa')">✧ 问 AI</button><button class="push" title="收起" onclick="hidePane()">›</button></div>${pubLine(r.id,"link")}<div id="studyBody"></div></section>`:''}</div>`
- for(let x of data.rows)x.hit=1;books();if(!r){$('shelf').style.display='flex';return}initStudy();if(version=='zh'&&!r.translated||version=='dual'&&!r.dual)version='original';$('ver').value=version;prepareReading();draw()
+ for(let x of data.rows)x.hit=1;books();if(!r){$('shelf').style.display='flex';return}initStudy();if(version=='zh'&&!r.translated||version=='dual'&&!r.dual)version='original';$('ver').value=version;prepareReading();return draw()
 }
 function toggleShelf(){shelf=!shelf;$('shelf').style.display=shelf?'flex':'none'}
 let lastVersions={}
@@ -279,7 +279,7 @@ async function saveNote(){let s=$('note').value;await api.note(sel,s);cur().note
 let resizeTimer
 document.addEventListener('pointerdown',ev=>{if(tab===2&&shelf&&!ev.target.closest('#shelf,.tools'))toggleShelf()})
 window.onresize=()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(tab==2&&$('pages'))draw();if(!tab)fit()},220)}
-window.addEventListener('pywebviewready',async()=>{api=window.pywebview.api;await load();colorApp(data.theme);go(0);setInterval(syncDiscovery,3200);setInterval(async()=>{let j=await api.status();if(JSON.stringify(j)==JSON.stringify(data.jobs))return;let done=Object.keys(j).some(i=>j[i]!=data.jobs[i]&&j[i]=='已译并入库');data.jobs=j;if(done){await load();msg('译文已入库');if(!tab){if(!boardHover)go(0);else graphDirty=true}if(tab==2&&$('pages')){books();if(cur().translated&&!$('ver').querySelector('[value=zh]')){$('ver').insertAdjacentHTML('beforeend','<option value="zh">中文</option><option value="dual">双语</option>');$('readerStart')?.remove()}}}jobs()},1800)})
+window.addEventListener('pywebviewready',async()=>{api=window.pywebview.api;await load();colorApp(data.theme);await go(0);drainControl();setInterval(syncDiscovery,3200);setInterval(async()=>{let j=await api.status();if(JSON.stringify(j)==JSON.stringify(data.jobs))return;let done=Object.keys(j).some(i=>j[i]!=data.jobs[i]&&j[i]=='已译并入库');data.jobs=j;if(done){await load();msg('译文已入库');if(!tab){if(!boardHover)go(0);else graphDirty=true}if(tab==2&&$('pages')){books();if(cur().translated&&!$('ver').querySelector('[value=zh]')){$('ver').insertAdjacentHTML('beforeend','<option value="zh">中文</option><option value="dual">双语</option>');$('readerStart')?.remove()}}}jobs()},1800)})
 </script></html>
 
 

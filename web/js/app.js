@@ -28,13 +28,17 @@ async function settingsPage(section='model'){
  if(section==='tone'){
   html+=`<div class="tones">${Object.entries(tones).map(([k,[t,b,a]])=>`<button data-key="${k}" class="tone ${appearance===k?'chosen':''}" onclick="chooseTone('${k}')"><span style="background:${b};color:${a}">◉ ┈ ● ┈ ◌</span>${t}</button>`).join('')}</div>`
  }else if(section==='plugin'){
-  html+=`<p>向所选客户端开放本机论文、译文、笔记和推荐的只读检索。安装后重启客户端。</p>${['codex','claude','dsh'].map(k=>`<div class="providerRow">${clients[k]}<button onclick="registerPlugin('${k}',this)">安装插件</button></div>`).join('')}<details><summary>其他 MCP 客户端配置</summary><textarea readonly rows="7">${e(prefs.manifest)}</textarea></details>`
+  html+=`<div id="pluginModes" class="settingsNav">
+   <button class="on" onclick="pluginMode(false)">只读检索</button>
+   <button onclick="pluginMode(true)">可操作</button></div>
+   <div id="pluginDetails"></div>`
  }else{
   html+=`<small>当前连接　${clients[prefs.current]||clients.api} · ${e(prefs.models[prefs.current]||prefs.api.model&&prefs.current==='api'&&prefs.api.model||'客户端默认')}</small>
   <div class="clientGrid">${Object.keys(clients).map(k=>`<button id="client-${k}" onclick="selectClient('${k}')">${clients[k]}</button>`).join('')}</div>
   <div id="clientForm"></div>`
  }
- modal(html+'<div id="settingResult" role="status"></div><small class="brand">ATP-all the paper · 1</small></div>')
+ modal(html+'<div id="settingResult" role="status"></div><small class="brand">ATP-all the paper · '+e(prefs.version)+'</small></div>')
+ if(section==='plugin')pluginMode(false)
  if(section==='model'){
   selectClient(clients[prefs.current]?prefs.current:'api')
   found=await api.detect();clientStatus()
@@ -66,9 +70,17 @@ async function activateModel(k,btn){
  }catch(ex){if($('settingResult'))$('settingResult').textContent=ex.message;else msg(ex.message)}
  finally{testing=false;btn.disabled=false;btn.textContent='测试并设为默认'}
 }
-async function registerPlugin(k,b){
+function pluginMode(control){
+ document.querySelectorAll('#pluginModes button').forEach((b,i)=>b.classList.toggle('on',i===Number(control)))
+ $('pluginDetails').innerHTML=`<p>${control?'允许可信客户端读写论文库、添加笔记、控制阅读器和提交翻译。导入会触发自动推荐，翻译及导读可能消耗模型额度。':'允许客户端检索馆藏、原文、译文、笔记和推荐。'}</p>
+ ${['codex','claude','dsh'].map(k=>`<div class="providerRow">${clients[k]}<button onclick="registerPlugin('${k}',this,${control})">安装${control?'控制':'只读'}插件</button></div>`).join('')}
+ <details><summary>其他 MCP 客户端配置</summary><textarea readonly rows="7">${e(control?prefs.control_manifest:prefs.manifest)}</textarea></details>
+ <small>重启客户端后生效。${control?'可直接说「把本次对话中提到的论文导入 ATP」。':''}</small>`
+ $('settingResult').textContent=''
+}
+async function registerPlugin(k,b,control){
  b.disabled=true
- try{await api.register_mcp(k);b.textContent='已安装'}catch(ex){b.disabled=false;$('settingResult').textContent=ex.message}
+ try{await api.register_mcp(k,control);b.textContent='已安装'}catch(ex){b.disabled=false;$('settingResult').textContent=ex.message}
 }
 let wheelJob
 document.addEventListener('wheel',ev=>{
@@ -107,3 +119,45 @@ sizeGripControl.onpointerdown=ev=>{
 }
 
 
+
+let controlChain=Promise.resolve()
+function drainControl(){
+ if(!api||!data)return
+ controlChain=controlChain.catch(()=>{}).then(async()=>{
+  for(;;){
+   const req=await api.control_event()
+   if(!req)return
+   let ok=false
+   try{
+    if(req.action==='notes'){
+     if(tab===2&&sel===req.id){
+      const updated=await api.study(req.id)
+      if(tab===2&&sel===req.id){
+       studyData=updated;paintMarks()
+       if(!edit)showStudy()
+       else $('markCount').textContent=studyData.marks.length
+      }
+     }
+    }else{
+     await load()
+     if(req.action==='open'){
+      if($('dlg').open||!data.rows.some(r=>r.id===req.id))continue
+      positions[req.id]=req.page-1;delete readY[req.id]
+      await go(2,{id:req.id,v:req.version})
+      if(tab!==2||sel!==req.id||version!==req.version||!$('pages')?.children[req.page-1])continue
+      scrollPage(req.page-1)
+     }else if(tab===0){
+      if(boardHover||$('dlg').open)graphDirty=true
+      else await go(0)
+     }else if(tab===1)jobs()
+     else if(tab===2){
+      if(!$('pages')&&cur())await go(2)
+      else if($('query')?.value)librarySearch($('query').value)
+      else books()
+     }
+    }
+    ok=true
+   }finally{await api.control_ack(req.token,ok)}
+  }
+ })
+}
