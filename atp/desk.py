@@ -80,7 +80,9 @@ class Insights:
     def settings(self,update=None):
         with self.db() as c:
             if update is not None:
-                obj=dict(hidden=[x for x in update.get('hidden',[]) if x in ['stats','recent']],cluster=bool(update.get('cluster',True)))
+                obj=dict(hidden=[x for x in update.get('hidden',[]) if x in ['stats','recent']],
+                         cluster=bool(update.get('cluster',True)),
+                         motion=bool(update.get('motion',True)),three=bool(update.get('three',False)))
                 c.execute("insert or replace into display26 values(1,?)",(json.dumps(obj),))
                 return obj
             x=c.execute('select body from display26 where id=1').fetchone()

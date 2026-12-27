@@ -32,7 +32,7 @@ def smoke():
 
         app.discovery_queue.err = "offline test"
         win = app.window = app.webview.create_window(
-            "ATP-all the paper · 1", html=app.html(), js_api=Demo(),
+            f"ATP-all the paper · {app.__version__}", html=app.html(), js_api=Demo(),
             width=1120, height=750, frameless=True, easy_drag=False
         )
         passed = []
@@ -47,8 +47,16 @@ def smoke():
         def inspect():
             try:
                 check('!!document.getElementById("bd-topics")')
-                check('!!document.querySelector("#map canvas,#map .mapFallback")')
-                print("WebGL graph", win.evaluate_js('!!document.querySelector("#map canvas")'))
+                check('!!sky && !!document.querySelector("#map canvas")')
+                check('!!document.querySelector("aside svg[aria-label=ATP]")')
+                win.evaluate_js("setZoom(1.15);void 0")
+                check('$("zoomLabel").textContent==="115%"')
+                win.evaluate_js("setZoom(0);findNode('missing-title');void 0")
+                check('$("skyCount").textContent.startsWith("0 ")')
+                win.evaluate_js("findNode('');toggleTimeline();void 0")
+                check('!!sky && !$("timeline").hidden')
+                win.evaluate_js("toggleTimeline();void 0")
+                check('!!sky && $("timeline").hidden')
                 check("""(()=>{
                     const key=data.rows[0].id, saved=data.published
                     const shapes=['star','bead','square','triangle']
@@ -65,16 +73,31 @@ def smoke():
                     applyPublications({[key]:{level:'B'}})
                     const b=document.querySelector('#gradeKey [data-grade=B]')
                     b.click()
-                    const shape=()=>scene?.core.model.base.nodes.find(n=>n.id===key)?.shape
-                    const square=!scene||shape()==='square'
+                    const shape=()=>venueMark(nodes[key]).shape
+                    const square=sky&&shape()==='square'
                     const ok=square&&b.textContent.trim()==='B 1'&&gradeFocus==='B'&&b.getAttribute('aria-pressed')==='true'
                     window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))
                     const reset=!gradeFocus
                     b.click()
                     applyPublications(saved)
-                    return ok&&reset&&!gradeFocus&&(!scene||shape()==='bead')&&document.querySelector('#gradeKey [data-grade=B]').disabled
+                    return ok&&reset&&!gradeFocus&&shape()==='bead'&&document.querySelector('#gradeKey [data-grade=B]').disabled
                 })()""")
+                win.evaluate_js("toggleRenderer();void 0")
+                check('!sky && (!!scene || !!document.querySelector("#map .mapFallback"))')
+                check("""(()=>{
+                    if(!scene)return true
+                    if(!scene.core.model)return false
+                    const key=data.rows[0].id, saved=data.published
+                    const shape=()=>scene.core.model.base.nodes.find(n=>n.id===key)?.shape
+                    applyPublications({[key]:{level:'B'}})
+                    const square=shape()==='square'
+                    applyPublications(saved)
+                    return square&&shape()==='bead'
+                })()""")
+                win.evaluate_js("toggleRenderer();void 0")
+                check('!!sky && !scene')
                 win.evaluate_js("go(1);void 0")
+                check('!sky && !scene')
                 check('$("parallel")?.value==="2"')
                 win.evaluate_js('$("parallel").value="3";$("parallel").dispatchEvent(new Event("change"));void 0')
                 check('data.parallel===3&&!$("parallel").disabled')

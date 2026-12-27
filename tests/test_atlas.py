@@ -110,7 +110,23 @@ class Atlas(unittest.TestCase):
         self.assertIn('resumeMotion',text)
         self.assertNotIn('/*APPJS*/',text)
         self.assertNotIn('/*SEARCHJS*/',text)
-        self.assertIn('ATP-all the paper · 1',text)
+        self.assertIn('ATP-all the paper · 1.1.0',text)
+        self.assertIn('function starChart(',text)
+        self.assertIn('aria-label="ATP"',text)
+        for marker in ('/*SKYJS*/','/*SKYCSS*/','<!--ATP-->','/*VERSION*/'):
+            self.assertNotIn(marker,text)
+
+    def test_graph_options(self):
+        workspace=self.a.workspace
+        original=workspace.settings()
+        try:
+            self.api.display_settings(dict(hidden=['topics','stats'],cluster=False,motion=False,three=True))
+            self.assertEqual(workspace.settings(),dict(hidden=['stats'],cluster=False,motion=False,three=True))
+            self.api.display_settings(dict(hidden=[],cluster=True))
+            self.assertTrue(workspace.settings()['motion'])
+            self.assertFalse(workspace.settings()['three'])
+        finally:
+            self.api.display_settings(original)
 
     def test_search(self):
         from atp import paper_search as search

@@ -2,7 +2,7 @@ from pathlib import Path
 import webview, os, sys, threading, json, hashlib, sqlite3, queue, shutil, re, subprocess, webbrowser, tempfile, urllib.parse, keyring, contextlib
 import pymupdf as pdf
 import base64, functools, io, uuid, time
-from . import ROOT, providers
+from . import ROOT, providers, __version__
 HOME=providers.HOME
 HOME.mkdir(exist_ok=True)
 @contextlib.contextmanager
@@ -257,7 +257,7 @@ class Api(study.build_reader(db,docpath,pdf,ask,config)):
     def preferences(self):
         from . import integrations
         with db() as c:r=c.execute('select url,model from settings where id=1').fetchone()
-        return dict(current=mode(),theme=pref('theme','night'),models={k:pref('model.'+k) for k in providers.NAMES},
+        return dict(current=mode(),theme=pref('theme','dawn'),models={k:pref('model.'+k) for k in providers.NAMES},
                     api=dict(r) if r else dict(url='https://api.openai.com/v1',model=''),manifest=integrations.manifest())
     def detect(self):
         providers.find.cache_clear()
@@ -439,7 +439,7 @@ class Api(study.build_reader(db,docpath,pdf,ask,config)):
         edges=semantic+[x for x in links(rows) if frozenset(x[:2]) not in seen]
         published=publications.attach(rows,sources)
         with db() as c:pins=dict(c.execute('select paper,rank from reader_pins'))
-        return dict(theme=pref('theme','night'),rows=rows,pins=pins,edges=edges,jobs=statuses(),parallel=parallel,sources=sources,mode=mode(),discovery=version,published=published)
+        return dict(theme=pref('theme','dawn'),rows=rows,pins=pins,edges=edges,jobs=statuses(),parallel=parallel,sources=sources,mode=mode(),discovery=version,published=published)
     def set_parallel(self,value):
         global parallel
         if type(value) is not int or not 1<=value<=MAX_PARALLEL:
@@ -472,7 +472,8 @@ class Api(study.build_reader(db,docpath,pdf,ask,config)):
 def html():
     web=ROOT/'web'
     page=(web/'index.html').read_text(encoding='utf-8-sig')
-    modules={'SEARCH':'search','APP':'app','DESK':'desk','PUB':'publication','MEM':'memory','STUDY':'study'}
+    page=page.replace('/*VERSION*/',__version__).replace('<!--ATP-->',(web/'atp.svg').read_text(encoding='utf8'))
+    modules={'SKY':'sky','SEARCH':'search','APP':'app','DESK':'desk','PUB':'publication','MEM':'memory','STUDY':'study'}
     for tag,module in modules.items():
         for ext in ('js','css'):
             asset=web/ext/f'{module}.{ext}'
@@ -484,6 +485,6 @@ def main():
     start_workers()
     discovery_queue.start()
     publications.start()
-    window=webview.create_window('ATP-all the paper · 1',html=html(),js_api=Api(),width=1320,height=860,min_size=(990,700),frameless=True,easy_drag=False)
+    window=webview.create_window(f'ATP-all the paper · {__version__}',html=html(),js_api=Api(),width=1320,height=860,min_size=(990,700),frameless=True,easy_drag=False)
     window.events.closing+=lambda: False if q.unfinished_tasks and not window.create_confirmation_dialog('仍有翻译任务','退出后需要重新翻译，确认退出？') else True
     webview.start(gui='cocoa' if providers.MAC else 'edgechromium',private_mode=True)

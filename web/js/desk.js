@@ -3,6 +3,9 @@ let cleanView=false,chosenTheme='',ideaIndex=0,ideaOpen=false,yearCut=0,timeOpen
 let graphItems=[],currentIds=[],themeMap={},yearList=[],trace=[],homeRequest=0
 const palette=['#6ce2c5','#8daeff','#f5bc75','#bc9bf9','#7fdaee','#ef97b1']
 const icons={
+ pause:'M8 5v14M16 5v14',play:'M6 4l13 8-13 8z',search:'M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-2 6 6 6',
+ list:'M8 6h13M8 12h13M8 18h13M3 6h.2M3 12h.2M3 18h.2',
+ route:'M5 19h12a4 4 0 1 0 0-8H7a3 3 0 0 1 0-6h12M16 2l3 3-3 3',
  stats:'M4 19V9m6 10V4m6 15v-7m5 7H2',topics:'M12 2a10 10 0 1 1-10 10H12ZM2 9a8 8 0 0 1 7-7v7Z',
  recent:'M4 4v6h6M4 10a9 9 0 1 1 2 8M12 7v5l3 2',
  insights:'M10 3Q9 11 2 12q7 1 8 9 1-8 8-9-7-1-8-9ZM19 2v6m-3-3h6',
@@ -190,7 +193,7 @@ function updateGradeKey(){
 function focusGrade(k){
  gradeFocus=gradeFocus===k?'':k
  for(const b of document.querySelectorAll('#gradeKey button'))b.setAttribute('aria-pressed',b.dataset.grade===gradeFocus)
- scene?.core.invalidate()
+ scene?.core.invalidate();sky?.filter()
 }
 function venueMark(n){
  const k=gradeOf(n),level=k==='neutral'?'':k
@@ -200,7 +203,7 @@ function venueMark(n){
  }
 }
 function refreshVenueLights(){
- updateGradeKey()
+ updateGradeKey();sky?.filter()
  if(!scene||!$('board'))return
  const m=scene.core.model
  if(!m)return
@@ -267,7 +270,7 @@ function liftHold(){
  clearTimeout(holdRelease)
  boardHover='';tipHover=false
  hint(null)
- resumeMotion(scene)
+ sky?.invalidate();resumeMotion(scene)
  if(waitingBoard&&$('board')){const d=waitingBoard;waitingBoard=null;installBoard(d)}
 }
 function leaveHover(){
@@ -279,17 +282,19 @@ function nodeHover(info){
  clearTimeout(holdRelease)
  if(boardHover===info.id)return
  boardHover=info.id
- freezeGraph()
+ sky?.invalidate();freezeGraph()
  hint(info)
 }
 function disposeBoard(){
  boardToken++;homeRequest++;gradeFocus=''
  clearTimeout(holdRelease);clearTimeout(cutDelay);clearTimeout(boardTimer)
  boardHover='';tipHover=false;waitingBoard=null
+ sky?.dispose();sky=null
  if(scene){scene.dispose();scene=null}
 }
 function legendFocus(k){
- heroLayer=k;scene?.setHero(k)
+ if(sky){skyLayer=skyLayer===k?'':k;sky.filter();k=skyLayer}
+ else{heroLayer=k;scene?.setHero(k)}
  document.querySelectorAll('.layerChip').forEach(b=>b.classList.toggle('picked',b.dataset.layer===k))
 }
 function renderGraph(){
@@ -297,21 +302,32 @@ function renderGraph(){
  if(!map)return
  clearTimeout(holdRelease);boardHover='';tipHover=false;hint(null)
  if(scene){scene.dispose();scene=null}
+ sky?.dispose();sky=null
+ const three=!!desk?.options.three
+ $('board').classList.toggle('three',three)
+ $('rendererBtn').textContent=three?'星图':'三维'
+ $('locate').value=skyQuery
+ motionButton()
+ $('zoomLabel').textContent='100%'
  map.replaceChildren()
  const all=Object.values(nodes)
  const filtered=all.filter(n=>!yearCut||n.year&&n.year<=yearCut)
  const colors={lib:'#70ebcd',rec:'#ffc276',cite:'#90aaff'},names={lib:'馆藏',rec:'推荐',cite:'引文'}
  const keys=['rec','lib','cite'].filter(k=>filtered.some(n=>n.layer===k))
+ if(!keys.includes(skyLayer))skyLayer=''
  if(!keys.includes(heroLayer))heroLayer=keys.includes('lib')?'lib':keys[0]
  $('legend').classList.toggle('themed',!!desk?.options.cluster&&desk.themes.length>1)
- $('legend').innerHTML=keys.map(k=>`<button data-layer="${k}" class="layerChip ${heroLayer===k?'picked':''}" onclick="legendFocus('${k}')"><i class="dot" style="background:${colors[k]}"></i>${names[k]} ${filtered.filter(x=>x.layer===k).length}</button>`).join('')
+ $('legend').innerHTML=keys.map(k=>`<button data-layer="${k}" class="layerChip ${(three?heroLayer:skyLayer)===k?'picked':''}" onclick="legendFocus('${k}')"><i class="dot" style="background:${colors[k]}"></i>${names[k]} ${filtered.filter(x=>x.layer===k).length}</button>`).join('')
  graphItems=filtered
  if(filtered.length){
    $('legend').insertAdjacentHTML('beforeend','<div id="gradeKey"></div>')
    updateGradeKey()
  }else $('orbits').getContext('2d').clearRect(0,0,$('orbits').width,$('orbits').height)
  if($('yearCount'))$('yearCount').textContent=filtered.length+' 篇'
- if(!filtered.length)return
+ if(!filtered.length){
+  $('skyCount').textContent='暂无该年份的论文'
+  return
+ }
  let allowed=new Set(filtered.map(n=>n.id))
  let links=data.relations.filter(x=>allowed.has(x.source)&&allowed.has(x.target))
  let themeIdx=desk?.themes?.findIndex(t=>t.name===chosenTheme)??-1
@@ -319,6 +335,10 @@ function renderGraph(){
  const spot=new Set(trace.length?trace:themeIdx<0?[]:filtered.filter(n=>themeMap[n.id]===themeIdx).map(n=>n.id))
  if(themeIdx>=0&&!trace.length)trace=desk.themes[themeIdx].papers
  try{
+  if(!three){
+   sky=starChart(map,filtered,links,spot)
+   return
+  }
   const themed=!!desk?.options.cluster&&desk.themes.length>1
   const group=themed?'topic':'kind'
   let grouping=[{id:'kind',groups:keys.map(id=>({id,name:names[id],color:colors[id]}))}]
@@ -456,7 +476,7 @@ function installBoard(d){
  for(let [k,v] of Object.entries(d.books))finishedBooks[k]=v.finished
  if(!d.themes.some(x=>x.name===chosenTheme))chosenTheme=''
  if(!d.ideas.length)ideaOpen=false
- if(!scene||!old||old.version!==d.version||old.pending!==d.pending||JSON.stringify(old.themes)!==JSON.stringify(d.themes))redrawBoard()
+ if((!sky&&!scene)||!old||old.version!==d.version||old.pending!==d.pending||JSON.stringify(old.themes)!==JSON.stringify(d.themes))redrawBoard()
  else paintCards()
  if(d.pending||d.warming){clearTimeout(boardTimer);boardTimer=setTimeout(getDesk,3200)}
 }
@@ -472,11 +492,15 @@ async function getDesk(){
 function home(){
  if(!data.rows.length){$('content').innerHTML='<div class="center panel"><h2>建立你的论文图谱</h2><button onclick="openMemory(0)">研究记忆</button> <button onclick="add(false)">导入论文</button></div>';return}
  const request=++boardToken
- $('content').innerHTML=`<div id="board" class="${cleanView?'clean':''}"><div id="map"></div><canvas id="orbits"></canvas><div id="legend"></div><div id="widgets"></div>
+ $('content').innerHTML=`<div id="board" class="${cleanView?'clean':''}"><div id="map"></div><canvas id="orbits"></canvas><div id="skyTop">
+ <label class="locator">${symbol('search',16)}<input type="search" id="locate" aria-label="定位论文或研究方向" placeholder="定位论文或研究方向" oninput="findNode(this.value)"><kbd>Ctrl K</kbd></label>
+ <div id="skyViews"><button id="motionBtn" onclick="toggleMotion()"></button><button id="rendererBtn" onclick="toggleRenderer()">三维</button><button onclick="nodeList()">${symbol('list',16)}列表</button></div></div>
+ <div id="legend"></div><small id="skyCount"></small>
+ <div id="skyZoom"><button title="放大" onclick="setZoom(1.15)">${symbol('plus')}</button><button id="zoomLabel" title="恢复初始视图" onclick="setZoom(0)">100%</button><button title="缩小" onclick="setZoom(1/1.15)">${symbol('minus')}</button></div><div id="widgets"></div>
  <div id="timeline" hidden></div><span id="autoState"></span>
- <div id="cmdBar"><button onclick="scene?.shot('overview')">全景</button><button onclick="scene?.shot('top')">俯视</button>
- <button id="clusterBtn" title="按研究方向聚类" onclick="toggleClusters()">${symbol('group')}聚类</button><button id="timeBtn" title="按发表年份或预印本年份查看" onclick="toggleTimeline()">${symbol('clock')}时间</button>
- <i></i><button onclick="nodeList()">节点列表</button><button onclick="openMemory(0)">研究记忆</button><button onclick="openMemory(2)">研读路线</button><button onclick="openMemory(3)">新论文</button><i></i>
+ <div id="cmdBar"><button class="camera" onclick="scene?.shot('overview')">全景</button><button class="camera" onclick="scene?.shot('top')">俯视</button>
+ <button id="clusterBtn" title="按研究方向聚类" onclick="toggleClusters()">${symbol('group')}聚类</button><button id="timeBtn" title="按发表年份或预印本年份查看" onclick="toggleTimeline()">${symbol('clock')}时间轴</button>
+ <i></i><button onclick="openMemory(0)">研究记忆</button><button onclick="openMemory(2)">${symbol('route',16)}研读路线</button><button onclick="openMemory(3)">${symbol('insights',16)}新论文</button><i></i>
  <button id="cleanBtn" onclick="toggleClean()" title="${cleanView?'退出沉浸模式 · Esc':'沉浸模式'}" aria-label="沉浸模式">${symbol(cleanView?'back':'clean',17)}</button></div><div id="hint"></div></div>`
  discoveryLabel()
  const tip=$('hint')
@@ -485,10 +509,10 @@ function home(){
  $('map').addEventListener('pointermove',()=>{
   if(tipHover){tipHover=false;leaveHover()}
  },true)
- $('map').addEventListener('pointerdown',()=>{if(boardHover)liftHold()},true)
+ $('map').addEventListener('pointerdown',()=>{if(boardHover&&!sky)liftHold()},true)
  $('board').onpointerleave=()=>{tipHover=false;if(boardHover)leaveHover()}
  if(desk)redrawBoard()
- else setTimeout(()=>{if(request===boardToken&&!scene&&$('board')){arrange();renderGraph()}},550)
+ else setTimeout(()=>{if(request===boardToken&&!scene&&!sky&&$('board')){arrange();renderGraph()}},550)
  getDesk()
 }
 function fit(){

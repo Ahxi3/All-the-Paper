@@ -5,7 +5,7 @@ document.addEventListener('visibilitychange',()=>{
   else resumeMotion(scene)
  }
 })
-const tones={night:['深海','#091121','#76e5ce'],jade:['松林','#0a1a18','#83e2ae'],iris:['暮紫','#191428','#c8acff'],dawn:['纸白','#f2f5fa','#137e78']}
+const tones={night:['深海','#10192c','#89acff'],jade:['松林','#0a1a18','#83e2ae'],iris:['暮紫','#191428','#c8acff'],dawn:['纸白','#f8faff','#3567ed']}
 let appearance='night',prefs,found={},testing=false
 function graphTheme(){return {scheme:appearance==='dawn'?'light':'dark',background:tones[appearance][1]}}
 function colorApp(key){
@@ -19,6 +19,7 @@ async function chooseTone(key){
  await api.appearance(key)
  colorApp(key);data.theme=key
  scene?.setTheme(graphTheme())
+ if(sky)renderGraph()
  for(let b of document.querySelectorAll('.tone'))b.classList.toggle('chosen',key===b.dataset.key)
 }
 async function settingsPage(section='model'){
