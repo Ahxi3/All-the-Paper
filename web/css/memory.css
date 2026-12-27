@@ -1,48 +1,47 @@
-.memoLaunch{border-color:#356960;color:#92ead6}
-dialog.memory{width:min(860px,92vw);max-width:94vw;height:min(760px,88vh);padding:0;overflow:hidden;background:#0d1727;box-shadow:0 24px 100px #02081499}
+.memoLaunch{border-color:var(--field-border);color:var(--accent-ink)}
+dialog.memory{width:min(860px,92vw);max-width:94vw;height:min(760px,88vh);padding:0;overflow:hidden;box-shadow:0 24px 100px #02081444}
 dialog.memory[open]{display:flex;flex-direction:column}
-.memory::backdrop{background:#020913a8;backdrop-filter:blur(4px)}
 .memTabs,.memRow,.memActions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-.memTabs{border-bottom:1px solid #25374b;gap:15px;padding:0 22px}
-.memTabs button{font-weight:600;background:transparent;border:0;color:#94a8c2;padding:18px 3px;border-radius:0;border-bottom:2px solid transparent}
-.memTabs .selected{color:#8eefd9;border-color:#77ead1}
-.memory button:hover{color:#8eefd9}
-.memTabs button:last-child{margin-left:auto;font:22px/1 sans-serif}
-#memBody{overflow:auto;padding:20px 24px 26px;line-height:1.65;overflow-wrap:anywhere}
+.memTabs{border-bottom:1px solid var(--line);gap:20px;padding:0 22px}
+.memTabs button{font-weight:600;background:transparent;border:0;color:var(--muted);padding:17px 3px;border-radius:0;border-bottom:2px solid transparent}
+.memTabs button:is(.selected,:enabled:hover){color:var(--accent-ink)}
+.memTabs button.selected{border-bottom-color:var(--accent)}
+.memTabs button:focus-visible{outline-offset:-3px}
+.memTabs button:last-child{margin-left:auto;font:22px/1 sans-serif;padding:0;width:30px;height:30px;border:0;border-radius:8px}
+.memTabs button:last-child:hover{background:var(--button);color:var(--fg)}
+#memBody{overflow:auto;padding:20px 24px 26px;line-height:1.65;overflow-wrap:anywhere;scrollbar-color:var(--field-border) transparent;scrollbar-width:thin}
 #memBody input[type=text],#memBody select{min-width:0;max-width:100%}
 #memBody input[type=text]{flex:1;min-width:140px}
-#memBody input[type=checkbox]{accent-color:#73dec9;vertical-align:middle;margin:0 6px 2px 0}
+#memBody input[type=checkbox]{vertical-align:middle;margin:0 6px 2px 0}
 #memBody button{padding:6px 11px;font-size:13px}
-#memBody button.prime{color:#092b2c}
-#memBody .weak{background:none;border-color:transparent;color:#94a8c2}
-#memBody .weak:hover{color:#85e6d2}
+#memBody .weak{background:none;border-color:transparent;color:var(--muted)}
+#memBody .weak:enabled:hover{color:var(--accent-ink);background:var(--active)}
 .memRow{justify-content:space-between}
-.memItem{padding:15px 0;border-bottom:1px solid #203046}
+.memItem{padding:15px 0;border-bottom:1px solid var(--line)}
 .memItem:last-child{border:none}
 .memText{min-width:0;flex:1}
-.memType{display:inline-block;color:#80e2cc;font-size:12px;background:#14343b;padding:3px 9px;border-radius:6px}
-.memNote,#memBody small,#memBody summary{color:#99aec8;font-size:12px}
+.memType{display:inline-block;color:var(--accent-ink);font-size:12px;background:var(--active);padding:3px 9px;border-radius:6px}
+.memNote,#memBody small,#memBody summary{color:var(--muted);font-size:12px}
 .memNote{margin:10px 0}
-.memPanel{margin:14px 0;padding:15px 17px;border-radius:11px;background:#122a36;border:1px solid #244652}
-.memPanel b{color:#8de8d2}
+.memPanel{margin:14px 0;padding:15px 17px;border-radius:11px;background:var(--button);border:1px solid var(--line)}
 #memBody h3{font-size:15px;margin:20px 0 4px}
-.memCard{margin:14px 0 0;background:#131f32;border:1px solid #2a3a4f;border-radius:12px;padding:16px 18px}
+.memCard{margin:14px 0 0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
 .memCard h4{font-size:16px;line-height:1.48;margin:9px 0 5px}
-.memCard p{margin:6px 0;color:#c6d6e9}
+.memCard p{margin:6px 0;color:var(--fg)}
 .memCard .memActions{margin-top:12px}
-.memCard summary{cursor:pointer}
+#memBody summary:hover{color:var(--accent-ink)}
 .memCard details p{font-size:13px}
-.memMark{font-size:12px;color:#ffcf89}
+.memMark{font-size:12px;color:var(--accent-ink)}
 .memSelect{flex:1}
-#memError{color:#ffc5ac;padding:0 24px;overflow-wrap:anywhere}
-.memDanger{color:#f3b6a7}
-.memTopic{font-size:13px;color:#b1c4de}
-.memActions button.activeVote{border-color:#429d8d;color:#96edda;background:#183637}
-
+#memError{color:var(--danger);padding:0 24px;overflow-wrap:anywhere}
+.memDanger{color:var(--danger);background:transparent}
+.memDanger:enabled:hover{background:var(--danger-soft);border-color:var(--danger)}
+.memCard .memTopic{font-size:13px;color:var(--muted)}
+.memActions button.activeVote,.memActions button.on{color:var(--accent-ink);background:var(--active);border-color:var(--accent)}
 #memBody form.memActions{margin:12px 0}
 #memBody form.memActions input{margin:0}
 #memBody .memPanel .memRow{margin-bottom:7px}
-#memBody .memPanel button{background:#193f47;color:#91eddc;border-color:#30545d;font-size:12px}
-#memBody{scrollbar-color:#34506a transparent;scrollbar-width:thin}
+#memBody .memPanel button{background:var(--active);color:var(--accent-ink);border-color:transparent;font-size:12px;font-weight:600}
+#memBody .memPanel button:enabled:hover{border-color:var(--accent)}
 #memBody .memActions button{max-width:100%;overflow-wrap:anywhere}
 dialog.memory:focus{outline:none}

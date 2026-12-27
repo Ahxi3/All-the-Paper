@@ -10,6 +10,79 @@ import threading
 from unittest.mock import patch
 
 
+def check_themes(win):
+    failures = win.evaluate_js("""(()=>{
+        const original=appearance, dialog=$('dlg'), saved=[...dialog.childNodes], errors=[]
+        const reader=document.createElement('div'), swatch=document.createElement('i')
+        reader.className='reader'
+        $('content').append(reader,swatch)
+        const ctx=document.createElement('canvas').getContext('2d',{willReadFrequently:true})
+        function token(name){
+            swatch.style.color='var(--'+name+')'
+            return getComputedStyle(swatch).color
+        }
+        function luminance(color,opacity){
+            ctx.fillStyle=token('surface')
+            ctx.fillRect(0,0,1,1)
+            ctx.globalAlpha=opacity
+            ctx.fillStyle=color
+            ctx.fillRect(0,0,1,1)
+            ctx.globalAlpha=1
+            const linear=n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4
+            const [r,g,b]=ctx.getImageData(0,0,1,1).data
+            return .2126*linear(r/255)+.7152*linear(g/255)+.0722*linear(b/255)
+        }
+        function verify(selector,expected={}){
+            const el=document.querySelector(selector),css=getComputedStyle(el)
+            for(const [property,name] of Object.entries(expected)){
+                if(css[property]!==token(name))errors.push([appearance,selector,property,css[property],token(name)])
+            }
+            const text=luminance(css.color,css.opacity),bg=luminance(css.backgroundColor,css.opacity)
+            const ratio=(Math.max(text,bg)+.05)/(Math.min(text,bg)+.05)
+            if(ratio<4.5)errors.push([appearance,selector,'contrast',ratio])
+        }
+        try{
+            for(const tone of Object.keys(tones)){
+                colorApp(tone)
+                reader.innerHTML=`<section id="studio"><div id="studyBody">
+                    <textarea id="textMark">提问</textarea>
+                    <button class="prime full" disabled><span id="qaTimer">正在解析选区</span></button>
+                </div></section>`
+                dialog.innerHTML=`<div id="options"><button id="activateModel" class="prime">测试并设为默认</button>
+                    <div id="pluginDetails"><button data-state="installed" disabled>已安装</button></div></div>
+                    <div id="searchPane"><div id="paperFilters"><button aria-pressed="true">会议</button></div></div>
+                    <div id="board"><div id="legend"><button class="picked">馆藏</button></div></div>`
+                const primary={color:'on-accent',backgroundColor:'accent'}
+                const selected={color:'accent-ink',backgroundColor:'active'}
+                verify('#textMark',{backgroundColor:'field'})
+                $('textMark').disabled=true
+                verify('#textMark')
+                verify('#studyBody .prime',selected)
+                verify('#activateModel',primary)
+                verify('#pluginDetails button',selected)
+                verify('#paperFilters button',selected)
+                verify('#legend .picked',selected)
+                verify('#confirmDelete',{color:'on-accent',backgroundColor:'danger-fill'})
+                dialog.classList.add('memory')
+                dialog.innerHTML=`<div class="memTabs"><button>兴趣偏好</button><button class="selected">研读路线</button><button>×</button></div>
+                    <div id="memBody"><div class="memPanel"><div class="memRow"><button>记为待解问题</button></div></div>
+                    <article class="memCard"><div class="memActions"><button class="prime">下载并阅读</button></div></article></div>`
+                verify('.memPanel button',selected)
+                verify('.memActions .prime',primary)
+                verify('.memTabs button:first-child')
+                verify('.memTabs .selected',{color:'accent-ink',borderBottomColor:'accent'})
+                dialog.classList.remove('memory')
+            }
+        }finally{
+            reader.remove();swatch.remove()
+            dialog.classList.remove('memory');dialog.replaceChildren(...saved)
+            colorApp(original)
+        }
+        return errors
+    })()""")
+    assert failures == [], failures
+
+
 def smoke():
     with tempfile.TemporaryDirectory() as root:
         os.environ.update(ATP_HOME=root, DSH_HOME=root, CODEX_HOME=root, CLAUDE_CONFIG_DIR=root)
@@ -136,6 +209,7 @@ def smoke():
                 win.evaluate_js('$("parallel").value="3";$("parallel").dispatchEvent(new Event("change"));void 0')
                 check('data.parallel===3&&!$("parallel").disabled')
                 assert app.saved_parallel()==3
+                check_themes(win)
                 win.evaluate_js("settingsPage('tone');void 0")
                 check('document.querySelectorAll(".tone").length===4')
                 win.evaluate_js("settingsPage('plugin');void 0")

@@ -87,6 +87,7 @@ function updatePluginButtons(){
  for(const b of document.querySelectorAll('#pluginDetails button[data-client]')){
   const k=b.dataset.client
   const state=pluginBusy.has(k+pluginControl)?'busy':prefs.plugins[k][pluginControl?'control':'readonly']
+  b.dataset.state=state
   b.disabled=state!=='missing'
   b.textContent=labels[state]||`安装${pluginControl?'控制':'只读'}插件`
   b.title=state==='disabled'?'请在客户端启用插件':state==='conflict'?'请检查同名服务的命令及脚本路径':''
