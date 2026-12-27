@@ -69,6 +69,26 @@ def check(cfg):
         r=sp.run([exe,'login','status'],capture_output=True,env=environment(),timeout=20,creationflags=FLAGS)
         if r.returncode or b'Logged in using ChatGPT' not in r.stdout+r.stderr:raise ValueError('请先在 Codex 使用 ChatGPT 登录。')
     return exe
+
+
+def _cli_error(name, result):
+    # CLI stderr can include the paper, prompts or account data. Return fixed labels only.
+    error = result.stderr[-4096:].decode('utf8','replace').lower()
+    label = NAMES[name]
+    if re.search(r'usage limit|rate.limit.exceeded|insufficient.quota|status[: ]+429\b|429 too many',error):
+        return label+' 限流或额度不足，请稍后再试。'
+    if name=='codex':
+        if re.search(r'401 unauthorized|status[: ]+401\b|not logged in|refresh.token.expired',error):
+            return 'Codex 登录已失效，请重新登录。'
+        if re.search(r'context.length.exceeded|exceeds? the context window|request too large',error):
+            return 'Codex 请求超出模型上下文长度。'
+        if re.search(r'status[: ]+50[0234]\b|service unavailable|server is overloaded|bad gateway',error):
+            return 'Codex 服务暂时不可用，可稍后从缓存继续。'
+        if re.search(r'stream disconnected|connection (?:reset|refused|closed)|timed out|error sending request',error):
+            return 'Codex 连接中断或超时，请检查网络后从缓存继续。'
+    return f'{label} 调用失败（退出码 {result.returncode}），请检查连接和模型设置。'
+
+
 def cli(cfg,prompt,image=None):
     name=cfg['mode']
     env=environment()
@@ -100,10 +120,7 @@ def cli(cfg,prompt,image=None):
         try:
             res=sp.run(cmd,input=inp.encode(),capture_output=True,timeout=120 if image else 210,env=env,cwd=wd,creationflags=FLAGS)
         except sp.TimeoutExpired:raise ValueError(NAMES[name]+' 请求超时。') from None
-        if res.returncode:
-            msg=res.stderr.lower()
-            if b'429' in msg or b'usage limit' in msg:raise ValueError('连接限流或额度不足。')
-            raise ValueError(NAMES[name]+' 调用失败，请检查 CLI 版本、登录和模型名。')
+        if res.returncode:raise ValueError(_cli_error(name,res))
         result=res.stdout.decode('utf8','replace').strip()
         if name=='codex':result=out.read_text(encoding='utf8').strip() if out.exists() else ''
         if name=='agy':

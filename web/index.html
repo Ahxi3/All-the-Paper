@@ -23,6 +23,13 @@
 </aside><div class="windowBtns"><button title="最小化" onclick="api.frame('min')">−</button><button title="最大化或还原" onclick="api.frame('max')">□</button><button title="关闭" onclick="api.frame('close')">×</button></div><div id="resizeGrip"></div>
 <main><div id="content">正在加载…</div></main>
 <div id="toast"></div><dialog id="dlg"></dialog>
+<dialog id="removeDialog" aria-labelledby="removeHeading" aria-describedby="removeTitle removeDetails">
+ <h3 id="removeHeading">删除这篇论文？</h3>
+ <strong id="removeTitle"></strong>
+ <p id="removeDetails"><span id="removeJob"></span>论文将从馆藏和知识图谱中移除。ATP 保存的 PDF 和笔记会移入系统回收站，导入前的源文件不受影响。</p>
+ <p id="removeError" role="alert"></p>
+ <div class="row"><button id="cancelDelete" autofocus onclick="$('removeDialog').close()">取消</button><button id="confirmDelete" onclick="deletePaper()">删除</button></div>
+</dialog>
 <script>/*STRATA*/</script>
 <script>
 let api,data,config,sel='',tab=0,scene,nodes={},graphDirty=false,version='original',zoom=1,night=false,shelf=false,observer,epoch=0,nt,active=new Set,positions={}
@@ -55,11 +62,41 @@ function build(){
  for(let [source,target,weight] of data.edges)if(!seen.has(source+'|'+target)&&!seen.has(target+'|'+source))edges.push({source,target,type:'相似',weight})
  data.relations=edges
 }
-async function load(){
- const r=await api.library('')
+async function load(){applyLibrary(await api.library(''))}
+function applyLibrary(r){
+ // Ignore a slower library/search response from before a deletion.
+ if(data&&Number(r.discovery[6])<Number(data.discovery[6]))return
+ const removed=data&&r.discovery[6]!==data.discovery[6]
+ const prior=removed?data.rows:[]
+ const previous=sel
  data=r;graphDirty=false;config={mode:r.mode}
- if(!cur())sel=data.rows[0]?.id||''
+ if(!cur())sel=tab===2&&removed?'':data.rows[0]?.id||''
  build()
+ if(!removed)return
+ const ids=new Set(data.rows.map(x=>x.id))
+ for(const {id} of prior){
+  if(ids.has(id))continue
+  delete positions[id];delete readY[id];delete finishedBooks[id];delete lastVersions[id]
+  guideErrors.delete(id);previousSky.delete(id)
+ }
+ desk=waitingBoard=null;homeRequest++;ideaOpen=false
+ const dialog=$('removeDialog')
+ if(dialog.open&&!ids.has(dialog.dataset.id)&&!$('confirmDelete').disabled)dialog.close()
+ if($('dlg').open&&$('pubFilter'))filterNodes()
+ if($('dlg').open&&$('memBody')&&memTab>0)$('dlg').close()
+ if(previous&&!ids.has(previous)){
+  version=lastVersions[sel]||'original'
+  studyData={marks:[],guide:null};edit=chosen=null;readSerial++
+  if(tab===2){
+   if($('dlg').open&&($('note')||$('word')))$('dlg').close()
+   go(2)
+   return
+  }
+ }
+ if(tab===0)go(0)
+ else if(tab===1)jobs()
+ else if(tab===2)books()
+ else if(tab===3)renderPapers()
 }
 function labelFor(n){
  let title=n.title.split(':')[0].slice(0,42)
@@ -94,9 +131,15 @@ async function syncDiscovery(){
  syncing=true
  try{
   const s=await api.discovery_state()
+  if(s[6]<data.discovery[6])return
+  if(s[6]>data.discovery[6]){
+   await load()
+   return
+  }
   if(s.join(',')===data.discovery.join(',')){if(graphDirty&&tab===0&&!boardHover&&!$('dlg').open)go(0);return}
   if(s[5]!==data.discovery[5]){
    const patch=await api.publication_records()
+   if(s[6]!==data.discovery[6])return
    applyPublications(patch)
    data.discovery[5]=s[5]
    if(s.join(',')===data.discovery.join(','))return
@@ -171,7 +214,37 @@ function jobs(){
  $('jobs').innerHTML=data.rows.map(r=>{
  let status=data.jobs[r.id]||(r.translated?'已翻译':'仅原文'),busy=/^排队|^翻译中|^启动/.test(status)
  const progress=status.match(/^翻译中\s*(\d+)%/)
- return `<div class="job row"><strong>${e(r.title)}${pubLine(r.id,"link")}</strong><small>${e(status)}${progress?`<progress max="100" value="${Number(progress[1])}"></progress>`:''}</small>${busy?'':`<button onclick="start('${r.id}')">${r.translated?'重新翻译':'翻译'}</button>`}<button class="link" onclick="read('${r.id}')">阅读</button><button class="link" onclick="api.folder('${r.id}')">文件夹</button></div>`}).join('')}
+ return `<div class="job row"><strong>${e(r.title)}${pubLine(r.id,"link")}</strong><small>${e(status)}${progress?`<progress max="100" value="${Number(progress[1])}"></progress>`:''}</small>${busy?'':`<button onclick="start('${r.id}')">${r.translated?'重新翻译':'翻译'}</button>`}<button class="link" onclick="read('${r.id}')">阅读</button><button class="link" onclick="api.folder('${r.id}')">文件夹</button><button class="link deletePaper" onclick="askDelete('${r.id}')" aria-label="删除 · ${e(r.title)}">删除</button></div>`}).join('')}
+function askDelete(id){
+ const row=data.rows.find(x=>x.id===id),dialog=$('removeDialog')
+ if(!row||dialog.open)return
+ dialog.dataset.id=id
+ $('removeTitle').textContent=row.title
+ $('removeJob').textContent=/^(排队|启动|翻译中)/.test(data.jobs[id])?'将同时取消翻译任务。':''
+ $('removeError').textContent=''
+ dialog.showModal()
+}
+$('removeDialog').oncancel=evt=>{if($('confirmDelete').disabled)evt.preventDefault()}
+async function deletePaper(){
+ const confirm=$('confirmDelete'),dialog=$('removeDialog'),id=dialog.dataset.id
+ if(confirm.disabled||!dialog.open)return
+ confirm.disabled=$('cancelDelete').disabled=true
+ confirm.textContent='删除中…';$('removeError').textContent=''
+ try{
+  const result=await api.delete_paper(id)
+  dialog.close()
+  drafts.delete(id+'edit');drafts.delete(id+'qa')
+  await load()
+  jobs()
+  msg(!result.removed?'论文已移除':result.recycled?'论文已移入系统回收站':'论文已移除，文件暂存于 ATP 数据目录下的 removed 文件夹')
+ }catch(err){
+  if(dialog.open)$('removeError').textContent=err.message||'删除失败，请重试。'
+  else msg('馆藏刷新失败，请稍后重试。')
+ }finally{
+  confirm.disabled=$('cancelDelete').disabled=false
+  confirm.textContent='删除'
+ }
+}
 async function start(id){if(data.rows.find(x=>x.id==id).translated&&!confirm('重新翻译会消耗模型用量，完成后替换库内译文。继续？'))return;await api.start(id);data.jobs=await api.status();go(1)}
 async function finishBatch(res,auto){if(!res)return;await load();if(res.ids.length&&!auto)read(res.ids[0]);else if(tab===1)jobs();else if(!tab)go(0);let t='已处理 '+res.ids.length+' 篇'+(res.errors.length?'，异常 '+res.errors.length+' 项 · '+res.errors.slice(0,3).join('、'):'');msg(t);if($('batch'))$('batch').textContent=t}
 async function add(auto,folder=false){let res=folder?await api.directory():await api.add(auto);await finishBatch(res,auto)}
@@ -213,7 +286,8 @@ async function pinPaper(button){
  pinBusy=true
  document.querySelectorAll('.paperPin').forEach(b=>b.disabled=true)
  try{
-  const pins=await api.pin_paper(id,enabled)
+  const before=data.discovery[6],pins=await api.pin_paper(id,enabled)
+  if(data.discovery[6]!==before)return
   data.pins=pins
   pinRevision++
   if(enabled&&fromShelf&&$('books'))$('books').scrollTop=0
@@ -228,7 +302,7 @@ function books(){
  const pins=data.pins
  const rows=data.rows.filter(x=>x.hit).sort((a,b)=>(pins[b.id]||0)-(pins[a.id]||0))
  const count=rows.filter(x=>pins[x.id]).length
- if($('currentPin'))$('currentPin').outerHTML=pinButton(cur(),true)
+ if($('currentPin')&&cur())$('currentPin').outerHTML=pinButton(cur(),true)
  list.innerHTML=rows.map((r,i)=>{
   const header=count&&i===0?`<div class="pinGroup">已置顶 <span>${count}</span></div>`:count&&i===count?'<div class="pinGroup other">其他论文</div>':''
   return `${header}<div class="shelfBook" data-id="${r.id}"><button class="book ${r.id==sel?'on':''}" onclick="read('${r.id}')"><strong>${e(r.title)}</strong>${pubLine(r.id)}<small>${r.translated?'原文 · 中文':'原文'}${r.dual?' · 双语':''}</small></button>${pinButton(r)}</div>`
@@ -243,13 +317,13 @@ async function runSearch(q){
  const rev=pinRevision,result=await api.library(q)
  if($('query')?.value===q){
   if(rev!==pinRevision)result.pins=data.pins
-  data=result;build();books()
+  applyLibrary(result);books()
  }
 }
 function reader(){
  let r=cur()
  $('content').innerHTML=`<div class="reader"><div id="shelf" class="stack" style="display:${shelf?'flex':'none'}"><button onclick="add(false)">＋ 导入论文</button><input id="query" placeholder="搜索全文或笔记" oninput="librarySearch(this.value)"><div class="scroll" id="books"></div></div><div class="stack grow" style="min-width:0;gap:0">${r?`<div class="row tools"><button onclick="toggleShelf()" title="论文库">☰ 论文</button>${pinButton(r,true)}<select onchange="switchVersion(this.value)" id="ver"><option value="original">原文</option>${r.translated?'<option value="zh">中文</option>':''}${r.dual?'<option value="dual">双语</option>':''}</select>${r.translated?'':'<button id="readerStart" onclick="start(sel)">翻译</button>'}<button onclick="jump(-1)">‹</button><input type="number" min="1" id="page" style="width:64px" onchange="scrollPage(+this.value-1)"><small id="total"></small><button onclick="jump(1)">›</button><button onclick="scale(-.15)">−</button><button id="scale" onclick="scale(0)">适宽</button><button onclick="scale(.15)">＋</button><button class="push" onclick="searchPdf()">查找</button><button onclick="night=!night;$('pages').classList.toggle('night')">◐</button><button onclick="quickNote()" title="在当前阅读位置添加批注">＋ 笔记</button><button onclick="showPane('guide')" title="打开导读与笔记">✧ 导读</button></div><div id="pages" class="${night?'night':''}" tabindex="0"></div><div id="foot"><button id="markDone" onclick="markDone()">标为读完</button><span id="stageName"></span>　单击定位 · 拖动框选后提问或记笔记</div>`:'<div class="center"><button onclick="add(false)">导入第一篇论文</button></div>'}</div>${r?`<section id="studio"><div class="tabs"><button data-panel="guide" onclick="showPane('guide')">导读</button><button data-panel="notes" onclick="showPane('notes')">笔记 <span id="markCount"></span></button><button data-panel="qa" onclick="showPane('qa')">✧ 问 AI</button><button class="push" title="收起" onclick="hidePane()">›</button></div>${pubLine(r.id,"link")}<div id="studyBody"></div></section>`:''}</div>`
- for(let x of data.rows)x.hit=1;books();if(!r){$('shelf').style.display='flex';return}initStudy();if(version=='zh'&&!r.translated||version=='dual'&&!r.dual)version='original';$('ver').value=version;prepareReading();return draw()
+ for(let x of data.rows)x.hit=1;books();if(!r){$('shelf').style.display='flex';if(data.rows.length)$('content').querySelector('.center').textContent='请从左侧选择论文';return}initStudy();if(version=='zh'&&!r.translated||version=='dual'&&!r.dual)version='original';$('ver').value=version;prepareReading();return draw()
 }
 function toggleShelf(){shelf=!shelf;$('shelf').style.display=shelf?'flex':'none'}
 let lastVersions={}
@@ -279,7 +353,26 @@ async function saveNote(){let s=$('note').value;await api.note(sel,s);cur().note
 let resizeTimer
 document.addEventListener('pointerdown',ev=>{if(tab===2&&shelf&&!ev.target.closest('#shelf,.tools'))toggleShelf()})
 window.onresize=()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{if(tab==2&&$('pages'))draw();if(!tab)fit()},220)}
-window.addEventListener('pywebviewready',async()=>{api=window.pywebview.api;await load();colorApp(data.theme);await go(0);drainControl();setInterval(syncDiscovery,3200);setInterval(async()=>{let j=await api.status();if(JSON.stringify(j)==JSON.stringify(data.jobs))return;let done=Object.keys(j).some(i=>j[i]!=data.jobs[i]&&j[i]=='已译并入库');data.jobs=j;if(done){await load();msg('译文已入库');if(!tab){if(!boardHover)go(0);else graphDirty=true}if(tab==2&&$('pages')){books();if(cur().translated&&!$('ver').querySelector('[value=zh]')){$('ver').insertAdjacentHTML('beforeend','<option value="zh">中文</option><option value="dual">双语</option>');$('readerStart')?.remove()}}}jobs()},1800)})
+async function syncJobs(){
+ const before=data.discovery[6],j=await api.status()
+ if(before!==data.discovery[6]||JSON.stringify(j)===JSON.stringify(data.jobs))return
+ const done=Object.keys(j).filter(i=>j[i]!==data.jobs[i]&&j[i]==='已译并入库')
+ data.jobs=j
+ if(done.length){
+  await load()
+  if(done.some(i=>nodes[i]?.local))msg('译文已入库')
+  if(!tab){if(!boardHover)go(0);else graphDirty=true}
+  if(tab===2&&$('pages')){
+   books()
+   if(cur()?.translated&&!$('ver').querySelector('[value=zh]')){
+    $('ver').insertAdjacentHTML('beforeend','<option value="zh">中文</option><option value="dual">双语</option>')
+    $('readerStart')?.remove()
+   }
+  }
+ }
+ jobs()
+}
+window.addEventListener('pywebviewready',async()=>{api=window.pywebview.api;await load();colorApp(data.theme);await go(0);drainControl();setInterval(syncDiscovery,3200);setInterval(syncJobs,1800)})
 </script></html>
 
 

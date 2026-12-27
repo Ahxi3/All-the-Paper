@@ -7,11 +7,12 @@ import json
 import subprocess
 import sys
 import threading
+from unittest.mock import patch
 
 
 def smoke():
     with tempfile.TemporaryDirectory() as root:
-        os.environ["ATP_HOME"] = root
+        os.environ.update(ATP_HOME=root, DSH_HOME=root, CODEX_HOME=root, CLAUDE_CONFIG_DIR=root)
         from atp import desktop as app
 
         demo = app.HOME / "demo.pdf"
@@ -136,23 +137,48 @@ def smoke():
                 check('!!$("pluginModes")')
                 win.evaluate_js("pluginMode(true);void 0")
                 check('$("pluginDetails").querySelector("textarea").value.includes("--control")')
+                dsh = 'document.querySelector("#pluginDetails button[data-client=dsh]")'
+                win.evaluate_js(f'{dsh}.click();void 0')
+                installed = f'{dsh}?.disabled && {dsh}.textContent==="已安装"'
+                check(installed)
+                win.evaluate_js("settingsPage('tone');void 0")
+                check('!!document.querySelector(".tone")')
+                win.evaluate_js("settingsPage('plugin');void 0")
+                check(installed)
+                win.evaluate_js("pluginMode(false);void 0")
+                check(f'!{dsh}.disabled')
                 win.evaluate_js("$('dlg').close();go(3);void 0")
                 check('!!document.getElementById("paperQuery")')
                 win.evaluate_js("$('paperQuery').value='Sample';findPapers();void 0")
                 check('!!document.querySelector(".searchItem .ccfA")')
                 check('document.querySelector(".windowBtns").getBoundingClientRect().top===0')
-                calls = [('open_paper',dict(id=paper,page=2)),('add_note',dict(id=paper,page=2,content='Test note')),
+                calls = [('update_paper_title',dict(id=paper,previous_title='Sample paper',title='Complete sample title')),
+                         ('open_paper',dict(id=paper,page=2)),('add_note',dict(id=paper,page=2,content='Test note')),
                          ('pin_paper',dict(id=paper))]
                 wire = ''.join(json.dumps(dict(jsonrpc='2.0',id=j,method='tools/call',
                                params=dict(name=name,arguments=args)))+'\n' for j,(name,args) in enumerate(calls))
                 out = subprocess.check_output([sys.executable,str(app.ROOT/'atlas_mcp.py'),'--control'],
                                               input=wire.encode(),timeout=35)
                 replies = [json.loads(line)['result'] for line in out.splitlines()]
-                assert len(replies)==3 and all(not r.get('isError') for r in replies), replies
+                assert len(replies)==len(calls) and all(not r.get('isError') for r in replies), replies
+                check('data.rows[0].title==="Complete sample title"')
                 check('tab===2 && $("page").value==="2" && studyData.marks.length===1 && !!data.pins[sel]')
                 check('!!document.querySelector("#pages img")?.naturalWidth')
                 win.evaluate_js('document.querySelector(".sheet").dispatchEvent(new WheelEvent("wheel",{ctrlKey:true,deltaY:-120,bubbles:true,cancelable:true}));void 0')
                 check('zoom>1')
+                win.evaluate_js('go(1);void 0')
+                check('!!document.querySelector(".deletePaper")')
+                win.evaluate_js('document.querySelector(".deletePaper").click();void 0')
+                check('$("removeDialog").open && $("removeTitle").textContent==="Complete sample title"')
+                win.evaluate_js('$("cancelDelete").click();void 0')
+                check('!$("removeDialog").open && data.rows.length===1')
+                with patch('send2trash.send2trash') as recycle:
+                    win.evaluate_js('document.querySelector(".deletePaper").click();$("confirmDelete").click();void 0')
+                    check('!$("removeDialog").open && !data.rows.length && !$("jobs").childElementCount && !Object.keys(nodes).length')
+                    recycle.assert_called_once()
+                assert demo.exists() and not (app.HOME / paper / "original.pdf").exists()
+                win.evaluate_js('go(2);void 0')
+                check('!!$("books") && !$("books").childElementCount && !$("pages")')
                 passed.append(True)
             except Exception:
                 traceback.print_exc()

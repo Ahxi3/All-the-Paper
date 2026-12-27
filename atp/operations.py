@@ -6,7 +6,7 @@ import re
 import threading
 import time
 
-from . import desktop as app, discovery, venues
+from . import desktop as app, discovery, venues, titles
 
 imports = threading.Lock()
 
@@ -65,7 +65,7 @@ def import_file(value):
         digest = hashlib.file_digest(src, 'sha256').hexdigest()
     with app.db() as c:
         exists = c.execute('select 1 from papers where id=?', (digest,)).fetchone()
-    if exists:
+    if exists and (app.HOME/digest/'original.pdf').is_file():
         return dict(id=digest, status='existing')
     with app.files_lock:
         return dict(id=app.ingest(path), status='imported')
@@ -73,16 +73,9 @@ def import_file(value):
 
 def queue_translation(api, i):
     try:
-        with app.db() as c:
-            row = c.execute('select length(zh) from papers where id=?', (i,)).fetchone()
-        if row is None:
-            return '未找到论文'
-        if row[0] and (app.HOME/i/'zh.pdf').is_file():
-            return '已翻译，跳过'
-        if i in app.leases:
-            return '已在队列中'
-        api.start(i)
-        return '已提交'
+        return api.start(i, only_missing=True)
+    except app.TranslationInProgress:
+        return '已在队列中'
     except ValueError as exc:
         return '失败 · '+str(exc)[:160]
     except Exception:
@@ -98,6 +91,7 @@ def publications(rows):
 
 
 def import_batch(api, args, local, notify, progress):
+    app.reconcile_library()
     values = [args['path']] if local else args['papers']
     rows, seen, translations = [], {}, {}
     for value in values:
@@ -154,7 +148,10 @@ def import_batch(api, args, local, notify, progress):
                     row['pin_result'] = 'not_A' if pub and pub.get('level') else 'unverified'
         if args['pin_ccf_a']:
             notify('library')
-    return dict(summary=dict(Counter(r['status'] for r in rows)), results=rows)
+    result = dict(summary=dict(Counter(r['status'] for r in rows)), results=rows)
+    if translations:
+        result['translation_summary'] = dict(Counter(status.partition(' · ')[0] for status in translations.values()))
+    return result
 
 
 def graph(library, args):
@@ -240,6 +237,11 @@ def execute(api, name, args, notify, progress):
     if name in ('get_graph','recommend_papers'):
         return (graph if name=='get_graph' else recommend)(api.library(),args)
     i = args['id']
+    if name == 'update_paper_title':
+        with app.db() as c:
+            title = titles.update_title(c, i, args['previous_title'], args['title'])
+        notify('library')
+        return dict(id=i, title=title)
     app.docpath(i, 'original')
     if name == 'pin_paper':
         pinned = i in api.pin_paper(i,args['enabled'])

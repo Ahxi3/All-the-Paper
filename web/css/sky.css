@@ -80,6 +80,19 @@ body #content>.center{margin:6vh auto}
 .job button{flex:none}
 .job small{max-width:30%;overflow-wrap:anywhere}
 #content .job .link{color:var(--accent)}
+body{--delete-ink:#ff9c9e}
+body[data-tone=dawn]{--delete-ink:#bc3443}
+#content #jobs .job .deletePaper,#removeDialog #removeError{color:var(--delete-ink)}
+#content #jobs .job .deletePaper{background:transparent;padding:6px 8px}
+#content #jobs .job .deletePaper:hover{background:color-mix(in srgb,var(--delete-ink) 13%,transparent)}
+#removeDialog{width:min(420px,90vw);padding:25px;border-radius:17px;box-shadow:0 18px 60px #0003}
+#removeDialog h3{font-size:18px;margin:0 0 14px}
+#removeTitle{display:block;line-height:1.6;max-height:24vh;overflow:auto;overflow-wrap:anywhere}
+#removeDialog p{color:var(--muted);font-size:13px;line-height:1.75;margin:10px 0 0}
+#removeDialog .row{justify-content:flex-end;margin-top:22px}
+#removeDialog button{min-width:78px}
+#removeDialog #confirmDelete{background:#c93747;color:white;border-color:transparent}
+#removeDialog #confirmDelete:hover{background:#b02d40}
 #paperForm{border-color:var(--accent);box-shadow:var(--shadow)}
 body #studio{width:clamp(274px,23.5vw,366px);border-color:var(--line)}
 body #studio .tabs{gap:6px;justify-content:space-between}

@@ -23,7 +23,7 @@ async function chooseTone(key){
  for(let b of document.querySelectorAll('.tone'))b.classList.toggle('chosen',key===b.dataset.key)
 }
 async function settingsPage(section='model'){
- prefs=await api.preferences()
+ prefs=await api.preferences(section==='plugin')
  let html=`<div id="options"><div class="settingsNav">${[['model','模型连接'],['tone','配色'],['plugin','MCP 插件']].map(([k,t])=>`<button class="${section===k?'on':''}" onclick="settingsPage('${k}')">${t}</button>`).join('')}</div>`
  if(section==='tone'){
   html+=`<div class="tones">${Object.entries(tones).map(([k,[t,b,a]])=>`<button data-key="${k}" class="tone ${appearance===k?'chosen':''}" onclick="chooseTone('${k}')"><span style="background:${b};color:${a}">◉ ┈ ● ┈ ◌</span>${t}</button>`).join('')}</div>`
@@ -38,7 +38,7 @@ async function settingsPage(section='model'){
   <div id="clientForm"></div>`
  }
  modal(html+'<div id="settingResult" role="status"></div><small class="brand">ATP-all the paper · '+e(prefs.version)+'</small></div>')
- if(section==='plugin')pluginMode(false)
+ if(section==='plugin')pluginMode(pluginControl)
  if(section==='model'){
   selectClient(clients[prefs.current]?prefs.current:'api')
   found=await api.detect();clientStatus()
@@ -70,17 +70,43 @@ async function activateModel(k,btn){
  }catch(ex){if($('settingResult'))$('settingResult').textContent=ex.message;else msg(ex.message)}
  finally{testing=false;btn.disabled=false;btn.textContent='测试并设为默认'}
 }
+let pluginControl=false
+const pluginBusy=new Set()
 function pluginMode(control){
+ pluginControl=control
  document.querySelectorAll('#pluginModes button').forEach((b,i)=>b.classList.toggle('on',i===Number(control)))
- $('pluginDetails').innerHTML=`<p>${control?'允许可信客户端读写论文库、添加笔记、控制阅读器和提交翻译。导入会触发自动推荐，翻译及导读可能消耗模型额度。':'允许客户端检索馆藏、原文、译文、笔记和推荐。'}</p>
- ${['codex','claude','dsh'].map(k=>`<div class="providerRow">${clients[k]}<button onclick="registerPlugin('${k}',this,${control})">安装${control?'控制':'只读'}插件</button></div>`).join('')}
+ $('pluginDetails').innerHTML=`<p>${control?'允许可信客户端读写论文库、添加笔记、控制阅读器和提交翻译。导入默认自动翻译并推荐，翻译及导读可能消耗模型额度。':'允许客户端检索馆藏、原文、译文、笔记和推荐。'}</p>
+ ${['codex','claude','dsh'].map(k=>`<div class="providerRow">${clients[k]}<button data-client="${k}" onclick="registerPlugin('${k}',this,${control})"></button></div>`).join('')}
  <details><summary>其他 MCP 客户端配置</summary><textarea readonly rows="7">${e(control?prefs.control_manifest:prefs.manifest)}</textarea></details>
  <small>重启客户端后生效。${control?'可直接说「把本次对话中提到的论文导入 ATP」。':''}</small>`
  $('settingResult').textContent=''
+ updatePluginButtons()
+}
+function updatePluginButtons(){
+ const labels={installed:'已安装',disabled:'已安装 · 已停用',conflict:'请核对配置',unreadable:'无法读取配置',busy:'安装中…'}
+ for(const b of document.querySelectorAll('#pluginDetails button[data-client]')){
+  const k=b.dataset.client
+  const state=pluginBusy.has(k+pluginControl)?'busy':prefs.plugins[k][pluginControl?'control':'readonly']
+  b.disabled=state!=='missing'
+  b.textContent=labels[state]||`安装${pluginControl?'控制':'只读'}插件`
+  b.title=state==='disabled'?'请在客户端启用插件':state==='conflict'?'请检查同名服务的命令及脚本路径':''
+ }
 }
 async function registerPlugin(k,b,control){
- b.disabled=true
- try{await api.register_mcp(k,control);b.textContent='已安装'}catch(ex){b.disabled=false;$('settingResult').textContent=ex.message}
+ if(b.disabled||pluginBusy.has(k+control))return
+ pluginBusy.add(k+control)
+ $('settingResult').textContent=''
+ updatePluginButtons()
+ try{
+  await api.register_mcp(k,control)
+  if(prefs.plugins[k])prefs.plugins[k][control?'control':'readonly']='installed'
+ }catch(ex){
+  if($('pluginDetails')&&pluginControl===control)$('settingResult').textContent=ex.message
+  else msg(ex.message)
+ }finally{
+  pluginBusy.delete(k+control)
+  updatePluginButtons()
+ }
 }
 let wheelJob
 document.addEventListener('wheel',ev=>{

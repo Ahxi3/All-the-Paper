@@ -3,6 +3,7 @@ import webview, os, sys, threading, json, hashlib, sqlite3, queue, shutil, re, s
 import pymupdf as pdf
 import base64, functools, io, uuid, time
 from . import ROOT, providers, __version__
+from .titles import paper_title
 HOME=providers.HOME
 HOME.mkdir(exist_ok=True)
 @contextlib.contextmanager
@@ -10,10 +11,11 @@ def db():
     with contextlib.closing(sqlite3.connect(HOME/'papers.db',timeout=20)) as c:
         c.row_factory=sqlite3.Row
         with c:yield c
-from . import study, discovery
+from . import study, discovery, removal
 def init():
     with db() as c:
         study.install(c)
+        removal.install(c)
         c.execute("create table if not exists reader_pins(rank integer primary key autoincrement,paper text unique not null)")
         c.execute('create table if not exists papers(id text primary key,title,author,abstract,body,refs,zh,notes default "",rec default "[]",dual default 0)')
         c.execute('create table if not exists preference(id integer primary key, mode text)')
@@ -47,14 +49,7 @@ def extract(file):
     with pdf.open(file) as d:
         if not d.is_pdf or d.needs_pass or not len(d):raise ValueError('无法读取 PDF，请检查文件或移除密码。')
         body='\n'.join(p.get_text() for p in d)
-        title=(d.metadata.get('title') or '').strip()
-        if not title or title.lower()=='untitled' or re.match(r'(?i)^arxiv\s*:',title):
-            # Vertical arXiv stamps often have a larger font than the paper title.
-            spans=[s for b in d[0].get_text('dict',flags=0)['blocks']
-                   for l in b.get('lines',[]) if abs(l['dir'][0])>.9
-                   for s in l['spans'] if s['bbox'][1]<350 and len(s['text'].strip())>3
-                   and not re.match(r'(?i)^\s*arxiv\s*:',s['text'])]
-            title=max(spans,key=lambda s:s['size'])['text'] if spans else Path(file).stem
+        title=paper_title(d, Path(file).stem)
         author=d.metadata.get('author') or ''
     parts=re.split(r'(?im)^\s*(?:\d+\.?\s*)?(?:references|bibliography|参考文献)\s*$',body,maxsplit=1)
     clean=lambda t:re.sub(r'\s+',' ',t.replace('-\n','')).strip()
@@ -85,8 +80,11 @@ def ingest(file,zh=None,dual=None,source=None):
         copy(zh,'zh')
     if dual:copy(dual,'dual')
     with db() as c:
-        c.execute('insert or ignore into papers(id,title,author,abstract,body,refs,zh) values(?,?,?,?,?,?,?)',(i,title,author,abstract,body,refs,chinese))
+        inserted=c.execute('insert or ignore into papers(id,title,author,abstract,body,refs,zh) values(?,?,?,?,?,?,?)',(i,title,author,abstract,body,refs,chinese))
+        if inserted.rowcount:removal.reimport(c,i)
         if zh:c.execute('update papers set zh=?,dual=? where id=?',(chinese,int(bool(dual)),i))
+        elif not inserted.rowcount and not (folder/'zh.pdf').is_file():
+            c.execute("update papers set zh='',dual=0 where id=?",(i,))
         match=re.search(r'(?i)arxiv:\s*(\d{4}\.\d{4,5})(?:v\d+)?\s*\[',body[:12000])
         if match:c.execute('insert or ignore into sources values(?,?)',(match[1],i))
         if source:c.execute('insert or replace into sources values(?,?)',(source,i))
@@ -112,7 +110,7 @@ def links(rows):
     return edges
 
 jobs={};q=queue.Queue()
-leases={}
+leases={};engines={}
 slots=threading.Condition()
 active=0
 MAX_PARALLEL=4
@@ -125,23 +123,33 @@ def start_workers():
     for _ in range(MAX_PARALLEL):
         threading.Thread(target=worker,daemon=True).start()
 
+class TranslationInProgress(ValueError):
+    pass
+
 def reserve(i):
     file=(HOME/i/'translate.lock').open('a+b')
     try:
         file.seek(0)
         providers.lock(file)
+    except (PermissionError, BlockingIOError):
+        file.close()
+        raise TranslationInProgress('另一个 ATP-all the paper 窗口正在翻译这篇论文。') from None
     except OSError:
         file.close()
-        raise ValueError('另一个 ATP-all the paper 窗口正在翻译这篇论文。') from None
+        raise
     return file
-def report(i,status):
-    jobs[i]=status
-    try:
-        (HOME/i/'translation.status').write_text(json.dumps([os.getpid(),time.time(),status],ensure_ascii=False),encoding='utf8')
-    except OSError:pass
+def report(i,status,lease):
+    with slots:
+        if leases.get(i) is not lease:return
+        jobs[i]=status
+        try:
+            (HOME/i/'translation.status').write_text(json.dumps([os.getpid(),time.time(),status],ensure_ascii=False),encoding='utf8')
+        except OSError:pass
 def statuses():
-    result=jobs.copy()
+    with db() as c:live={r[0] for r in c.execute('select id from papers')}
+    result={k:v for k,v in jobs.copy().items() if k in live}
     for path in HOME.glob('*/translation.status'):
+        if path.parent.name not in live:continue
         try:
             pid,at,text=json.loads(path.read_text(encoding='utf8'))
             if text.startswith(('排队','启动','翻译中')):
@@ -153,11 +161,15 @@ def statuses():
         except (ValueError,OSError):continue
     return result
 
-def translate(i,cfg):
+def translate(i,cfg,lease):
     with tempfile.TemporaryDirectory(dir=HOME) as tmp:
         src=HOME/i/'original.pdf'
         payload=dict(cfg,file=str(src),out=tmp)
-        with subprocess.Popen([providers.PYTHON,'-X','utf8','-m','atp.engine'],cwd=ROOT,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,creationflags=providers.FLAGS) as proc:
+        with slots:
+            if leases.get(i) is not lease:return
+            proc=subprocess.Popen([providers.PYTHON,'-X','utf8','-m','atp.engine'],cwd=ROOT,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,creationflags=providers.FLAGS)
+            engines[i]=proc
+        with proc:
             proc.stdin.write((json.dumps(payload)+'\n').encode());proc.stdin.close()
             completed=0;current=0;percent=0;batch=0;reason=''
             blocked=False;result=None;error='翻译未完成，请检查模型、网络及 PDF。'
@@ -165,10 +177,10 @@ def translate(i,cfg):
                 line=raw.decode('utf8','replace')
                 if line.startswith('ATLAS_BATCH '):
                     current=int(line.split()[1]);batch+=1
-                    report(i,f'翻译中 {percent}% · 第 {batch} 批 · 处理 {current} 组')
+                    report(i,f'翻译中 {percent}% · 第 {batch} 批 · 处理 {current} 组',lease)
                 if line.startswith('ATLAS_DONE '):
                     completed+=int(line.split()[1]);current=0
-                    report(i,f'翻译中 {percent}% · 新完成 {completed} 组')
+                    report(i,f'翻译中 {percent}% · 新完成 {completed} 组',lease)
                 if line.startswith('ATLAS_CODEX_FAILED '):reason=line.partition(' ')[2].strip()
                 if 'ATLAS_CODEX_FAILED' in line:blocked=True
                 if 'ATLAS_PERCENT ' in line:
@@ -176,7 +188,7 @@ def translate(i,cfg):
                         new=int(float(line.split('ATLAS_PERCENT ')[1]))
                         if new!=percent:
                             percent=new
-                            report(i,f'翻译中 {percent}%'+(f' · 第 {batch} 批' if current else f' · 新完成 {completed} 组' if completed else ''))
+                            report(i,f'翻译中 {percent}%'+(f' · 第 {batch} 批' if current else f' · 新完成 {completed} 组' if completed else ''),lease)
                     except ValueError:pass
                 if line.startswith('ATLAS_RESULT '):result=json.loads(line[13:])
                 if '401' in line:error='模型鉴权失败'
@@ -186,20 +198,27 @@ def translate(i,cfg):
         a,b=result
         if not all(Path(t).resolve().is_relative_to(Path(tmp)) and Path(t).is_file() for t in result):raise ValueError('缺少译文或双语 PDF。')
         # Only PDF extraction and publication share the application's file state.
-        with files_lock:ingest(src,a,b)
+        with files_lock:
+            if leases.get(i) is lease:ingest(src,a,b)
 def worker():
     global active
     while True:
         with slots:
             slots.wait_for(lambda: active<parallel and not q.empty())
-            i,cfg=q.get_nowait()
+            i,cfg,lease=q.get_nowait()
+            if leases.get(i) is not lease:
+                q.task_done()
+                slots.notify_all()
+                continue
             active+=1
         try:
-            report(i,'启动 BabelDOC');translate(i,cfg);report(i,'已译并入库')
-        except Exception as e:report(i,'失败 · '+(str(e) if type(e)==ValueError else '文件或翻译引擎异常'))
+            report(i,'启动 BabelDOC',lease);translate(i,cfg,lease);report(i,'已译并入库',lease)
+        except Exception as e:report(i,'失败 · '+(str(e) if type(e)==ValueError else '文件或翻译引擎异常'),lease)
         finally:
             with slots:
-                leases.pop(i).close()
+                if leases.get(i) is lease:
+                    engines.pop(i,None)
+                    leases.pop(i).close()
                 active-=1
                 q.task_done()
                 slots.notify_all()
@@ -254,14 +273,93 @@ from . import venues, desk
 workspace=desk.Insights(HOME,db,ask,config)
 publications=venues.Bibliography(db)
 discovery_queue=discovery.Discovery(HOME,db,paper,ask,config)
+
+
+def stop_engine(proc):
+    """Stop only this window's engine and its translation subprocesses."""
+    import psutil
+    if proc is None or proc.poll() is not None:return
+    try:
+        parent=psutil.Process(proc.pid)
+        children=parent.children(recursive=True)
+        if proc.poll() is not None:return
+        for child in reversed(children):
+            with contextlib.suppress(psutil.NoSuchProcess):child.terminate()
+        parent.terminate()
+        _,alive=psutil.wait_procs([parent,*children],timeout=2)
+        for process in alive:
+            with contextlib.suppress(psutil.NoSuchProcess):process.kill()
+    except psutil.NoSuchProcess:pass
+    except psutil.AccessDenied:
+        raise ValueError('无法停止这篇论文的翻译，请在任务结束后重试。') from None
+
+
+def remove_paper(i,lost=False):
+    folder=removal.checked_folder(HOME,i)
+    with files_lock,slots:
+        with db() as c:
+            if not c.execute('select 1 from papers where id=?',(i,)).fetchone():return None
+        current=leases.get(i)
+        if lost and (current or not removal.missing(HOME,i)):return None
+        guard=current
+        if not current and folder.is_dir():
+            try:guard=reserve(i)
+            except TranslationInProgress:
+                raise ValueError('另一窗口正在翻译此论文，请在该窗口删除。') from None
+        try:
+            if current:
+                stop_engine(engines.get(i))
+                report(i,'已取消',current)
+                leases.pop(i)
+                engines.pop(i,None)
+            stage=removal.remove(db,HOME,i,lost)
+        except OSError as exc:
+            raise ValueError('无法移动论文文件，请检查文件占用和磁盘权限。') from exc
+        finally:
+            if guard and guard is not leases.get(i):guard.close()
+        if not stage:return None
+        jobs.pop(i,None)
+        if not lost:
+            for name in ('translate.lock','reading.lock','discovery.lock'):
+                path=folder/name
+                with contextlib.suppress(OSError):
+                    if not path.is_symlink() and not path.stat().st_size:path.unlink()
+            with contextlib.suppress(OSError):folder.rmdir()
+        slots.notify_all()
+    return stage
+
+
+def reconcile_library():
+    # Compare directory names in one scan, then recheck under the write lock.
+    with db() as c:ids=[r[0] for r in c.execute('select id from papers')]
+    try:
+        with os.scandir(HOME) as entries:present={entry.name for entry in entries}
+    except OSError:return
+    changed=False
+    for i in ids:
+        if i in present or not removal.missing(HOME,i):continue
+        try:
+            if remove_paper(i,lost=True):changed=True
+        except (OSError,ValueError,sqlite3.OperationalError):
+            # Backup unavailable: leave the entry intact and retry on the next scan.
+            continue
+    if changed:discovery_queue.submit('sync')
+
+
 class Api(study.build_reader(db,docpath,pdf,ask,config)):
+    def delete_paper(self,i):
+        stage=remove_paper(i)
+        if not stage:return dict(removed=False,recycled=False)
+        discovery_queue.submit('sync')
+        return dict(removed=True,recycled=removal.recycle(stage))
     def appearance(self,name):
         if name not in ('night','jade','iris','dawn'):raise ValueError()
         put_pref('theme',name)
-    def preferences(self):
+    def preferences(self,plugins=False):
         from . import integrations
         with db() as c:r=c.execute('select url,model from settings where id=1').fetchone()
         return dict(current=mode(),theme=pref('theme','dawn'),models={k:pref('model.'+k) for k in providers.NAMES},
+                    plugins=integrations.status() if plugins else {},
                     api=dict(r) if r else dict(url='https://api.openai.com/v1',model=''),manifest=integrations.manifest(),control_manifest=integrations.manifest(True),version=__version__)
     def detect(self):
         providers.find.cache_clear()
@@ -342,7 +440,8 @@ class Api(study.build_reader(db,docpath,pdf,ask,config)):
         super().erase_mark(i,mid)
         discovery_queue.submit('sync')
     def discovery_state(self):
-        return discovery_queue.state()+[publications.revision]
+        reconcile_library()
+        return discovery_queue.state()+[publications.revision,int(pref('library.removals',0))]
     def publication_records(self):
         with publications.lock:
             result={k:dict(v,key=k) for k,(v,_) in publications.cache.items() if v}
@@ -369,7 +468,7 @@ class Api(study.build_reader(db,docpath,pdf,ask,config)):
     def download(self,source):
         with db() as c:
             r=c.execute('select id from sources where source=?',(source,)).fetchone()
-            if r:return r[0]
+            if r and (HOME/r[0]/'original.pdf').is_file():return r[0]
         return fetch_source(source)
     def pages(self,i,v):
         with pdf.open(docpath(i,v)) as d:return [[p.rect.width,p.rect.height] for p in d]
@@ -394,7 +493,7 @@ class Api(study.build_reader(db,docpath,pdf,ask,config)):
                 with files_lock:i=ingest(path)
                 if i in ids:continue
                 ids.append(i)
-                if auto and not paper(i)['zh']:self.start(i)
+                if auto:self.start(i,only_missing=True)
             except Exception:errors.append(Path(path).name)
         return dict(ids=ids,errors=errors)
     def drop_chunk(self,token,chunk,last):
@@ -461,15 +560,29 @@ class Api(study.build_reader(db,docpath,pdf,ask,config)):
     def add(self,auto):
         paths=window.create_file_dialog(webview.FileDialog.OPEN,allow_multiple=True,file_types=('PDF (*.pdf)',))
         return self._batch(paths or [],auto)
-    def start(self,i):
-        paper(i);c=config()
+    def start(self,i,only_missing=False):
+        def translated():
+            with db() as conn:
+                row=conn.execute('select length(zh) from papers where id=?',(i,)).fetchone()
+            if row is None:raise ValueError('未找到论文')
+            return row[0] and (HOME/i/'zh.pdf').is_file()
+        if translated() and only_missing:return '已翻译，跳过'
+        if i in leases:return '已在队列中'
+        c=config()
         if c.get('mode') in providers.NAMES:providers.check(c)
         if not c['model']:raise ValueError('请先在模型设置中保存配置。')
         with slots:
-            if i in leases:return
-            leases[i]=reserve(i)
-            report(i,'排队中');q.put((i,c))
+            if i in leases:return '已在队列中'
+            lease=reserve(i)
+            try:
+                # A different window may have finished during the model check.
+                if only_missing and translated():return '已翻译，跳过'
+                leases[i]=lease
+            finally:
+                if i not in leases:lease.close()
+            report(i,'排队中',lease);q.put((i,c,lease))
             slots.notify()
+        return '已提交'
     def view(self,i,name):
         paper(i)
         if name in ('original','zh','dual'):providers.open_file(str(HOME/i/(name+'.pdf')))
@@ -530,6 +643,7 @@ events=DesktopEvents()
 
 def main():
     global window
+    reconcile_library()
     start_workers()
     discovery_queue.start()
     publications.start()

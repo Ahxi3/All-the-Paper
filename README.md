@@ -36,16 +36,18 @@ Windows 数据目录为 `%LOCALAPPDATA%\PaperAtlas`，macOS 为 `~/Library/Appli
 在「设置 → MCP 插件」选择权限，再为 Codex、Claude Code 或 DSH 安装。其他客户端可复制所选模式的 stdio 配置。重启客户端后生效。DSH 会备份并追加用户级 `cordis.patch.yml`。移除对应的客户端配置即可断开。
 
 - **只读检索** `atp-all-the-paper` 可检索全库、分段读取论文、查看笔记及推荐。原有连接保留这些权限。
-- **可操作** `atp-control` 在上述基础上支持在线搜索、批量入库、本地 PDF 导入、翻译和状态查询、置顶、追加页内笔记、阅读跳转、图谱查询及个性化推荐。只为可信客户端开启。控制操作通过本机任务队列交给桌面端执行，必要时自动启动 ATP。
+- **可操作** `atp-control` 在上述基础上支持在线搜索、批量入库、本地 PDF 导入、修正标题、翻译和状态查询、置顶、追加页内笔记、阅读跳转、图谱查询及个性化推荐。只为可信客户端开启。控制操作通过本机任务队列交给桌面端执行，必要时自动启动 ATP。
 
-示例指令：“把这次对话中提到的论文导入 ATP，翻译成中文，置顶已核实的 CCF-A 论文，并列出未能导入的原因。”
+你可以直接对 Codex 说“把这次对话中提到的论文导入 ATP，置顶已核实的 CCF-A 论文，并列出未能导入的原因。”
 
-客户端从可见对话提取论文标识，ATP 不主动读取聊天记录。`import_papers` 每批最多 50 条，支持 DOI、arXiv 编号或链接、准确标题。仅下载可获取的开放版，歧义标题返回候选。未核实等级的论文不会自动置顶。导入可触发自动推荐，打开论文可触发导读，`translate` 和 `pin_ccf_a` 默认关闭。长任务返回 `task_id`，用 `translation_status` 查询结果，再按论文 ID 查询翻译进度。
+客户端从可见对话提取论文标识，ATP 不主动读取聊天记录。`import_papers` 每批最多 50 条，支持 DOI、arXiv 编号或链接、准确标题。仅下载可获取的开放版，歧义标题返回候选。`pin_ccf_a` 默认关闭，开启后只置顶已核实的 CCF-A 论文。
+
+`import_papers` 和 `import_pdf` 默认使用 ATP 配置的模型和额度自动翻译，包括本次导入时匹配到的未译馆藏。已翻译、排队中或翻译中的论文会跳过。只想入库时请说“仅导入，不翻译”（`translate=false`）。导入可触发自动推荐，打开论文可触发导读。长任务返回 `task_id`，用 `translation_status` 查询导入结果，再按论文 ID 查询翻译进度。
 
 ## 开发
 
 `atp/` 存放 Python 后端，`web/` 存放界面和图谱组件，`data/` 存放 CCF 目录，`tests/` 存放测试。
 
-在项目根目录的虚拟环境中运行 `python -X utf8 -m tests.test_atlas -v`，桌面界面测试运行 `python -X utf8 -m tests.smoke_desktop`。
+在项目根目录的虚拟环境中运行 `python -X utf8 -m unittest discover -s tests -v`，桌面界面测试运行 `python -X utf8 -m tests.smoke_desktop`。
 
 [AGPL-3.0](LICENSE) · [第三方组件和数据来源](LICENSES.txt)

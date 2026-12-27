@@ -77,8 +77,11 @@ def build_reader(db,docpath,pdf,ask,config):
                     if not c.execute('update marks set content=?,question=? where mid=? and paper=?',(content,question,mid,i)).rowcount:
                         raise ValueError('笔记已删除')
                     return mid
-                return c.execute('insert into marks(paper,version,page,rect,quote,question,content,created) values(?,?,?,?,?,?,?,?)',
-                    (i,v,page,json.dumps(rect),quote[:1200],question[:2000],content,int(time.time()))).lastrowid
+                saved=c.execute('''insert into marks(paper,version,page,rect,quote,question,content,created)
+                    select id,?,?,?,?,?,?,? from papers where id=?''',
+                    (v,page,json.dumps(rect),quote[:1200],question[:2000],content,int(time.time()),i))
+                if not saved.rowcount:raise ValueError('论文已删除')
+                return saved.lastrowid
 
         def erase_mark(self,i,mid):
             with db() as c:c.execute('delete from marks where paper=? and mid=?',(i,mid))
@@ -122,7 +125,10 @@ steps 是随正文推进的阅读流程，按文章物理页码递增给 5 至 9
             out=ask(config(),prompt+body)
             try:g=parse_guide(out,n)
             except Exception:raise ValueError('导读格式或页码无效，请重新生成。') from None
-            with db() as c:c.execute('insert or replace into guides values(?,?)',(i,json.dumps(g,ensure_ascii=False)))
+            with db() as c:
+                saved=c.execute('insert or replace into guides(paper,payload) select id,? from papers where id=?',
+                                (json.dumps(g,ensure_ascii=False),i))
+                if not saved.rowcount:raise ValueError('论文已删除')
             return g
 
     def region(p,rect,include_image):

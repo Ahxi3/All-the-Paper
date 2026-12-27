@@ -40,31 +40,30 @@ class Personal:
         from . import discovery
         with self.lock:
             cfg=self.config()
+            # Only prune entries that existed before the library snapshot. Another
+            # window can import and index new papers while this sync is running.
+            known=self.all(LIB)
+            old=self.all()
             with self.db() as c:
                 papers=[dict(x) for x in c.execute("select id,title,abstract,substr(body,1,500) as body from papers")]
                 marks=[dict(x) for x in c.execute('select paper,mid,page,question,content,created from marks where mid>?',(cfg['cutoff'],))]
             titles={r['id']:discovery.title(r) for r in papers}
-            known=self.all(LIB)
+            for i in known.keys()-titles.keys():self.store.delete(LIB,i)
+            marks={'mark'+str(m['mid']):m for m in marks if m['paper'] in titles}
+            ignored=set(cfg['ignored'])
+            for k,v in old.items():
+                if v['kind']=='read' and v['paper'] not in titles:self.store.delete(ME,k)
+                if v['kind']=='mark' and (k not in marks or k in ignored):self.store.delete(ME,k)
             for r in papers:
                 i=r['id']
                 text=titles[i]+' '+r['abstract'][:540]
                 if known.get(i,{}).get('text')!=text:self.store.put(LIB,i,dict(text=text,title=titles[i]),index=['text'])
-            old=self.all()
-            if not cfg['enabled']:
-                ids={'mark'+str(m['mid']) for m in marks}
-                for k,v in old.items():
-                    if v['kind']=='mark' and k not in ids:self.store.delete(ME,k)
-                return
-            ids=set()
-            for m in marks:
-                ident='mark'+str(m['mid'])
-                if ident in cfg['ignored'] or m['paper'] not in titles:continue
-                ids.add(ident)
+            if not cfg['enabled']:return
+            for ident,m in marks.items():
+                if ident in ignored:continue
                 text=(m['question'] or m['content']).strip()[:360]
                 if old.get(ident,{}).get('text')!=text:
                     self.write(ident,'mark',text,paper=m['paper'],title=titles[m['paper']],page=m['page']+1,stamp=now() if ident in old else m['created'])
-            for k,x in old.items():
-                if x['kind']=='mark' and k not in ids:self.store.delete(ME,k)
     def read(self,i,page,seconds,details=None):
         with self.lock:
             if not self.config()['enabled']:return False

@@ -87,14 +87,14 @@ class Discovery:
         while True:
             i=self.pending.get()
             try:
-                if not self.mem:continue
+                if not self.mem or not (self.home/i).is_dir():continue
                 with exclusive(self.home/i,'discovery',420):
                     self.refresh(i)
             except Exception as ex:
                 with self.db() as c:
-                    c.execute('insert or ignore into research24(id) values(?)',(i,))
+                    c.execute('insert or ignore into research24(id) select id from papers where id=?',(i,))
                     reason=str(ex)[:90] if type(ex)==ValueError else type(ex).__name__
-                    c.execute('update research24 set error=?,stamp=? where id=?',(reason,int(time.time()),i))
+                    if not c.execute('update research24 set error=?,stamp=? where id=?',(reason,int(time.time()),i)).rowcount:continue
                 self.touch()
             finally:
                 with self.lock:self.seen.discard(i)
@@ -116,12 +116,12 @@ class Discovery:
         scored=rs.rank(self.mem,row,pool)
         feed=rs.front(scored) if watch else []
         with self.db() as c:
-            c.execute('insert or ignore into research24(id) values(?)',(i,))
+            c.execute('insert or ignore into research24(id) select id from papers where id=?',(i,))
             if update and not pool and any(v<0 for v in stats.values()):raise ValueError('前沿检索暂不可用')
             if old and any(v<0 for v in stats.values()):
                 found={rs.code(x) for x in feed}
                 feed.extend(x for x in json.loads(old['feed']) if rs.code(x) not in found and 0<=rs.age(x)<=120)
-            c.execute('update research24 set feed=?,stats=? where id=?',(encode(feed[:12]),encode(stats),i))
+            if not c.execute('update research24 set feed=?,stats=? where id=?',(encode(feed[:12]),encode(stats),i)).rowcount:return
         self.touch()
         if not update:
             cards,gap=rs.curate(row,scored,json.loads(g[0]) if g else {},self.ask,self.config)
@@ -135,19 +135,21 @@ class Discovery:
               from papers p left join research24 r on p.id=r.id""").fetchone()
         return [count,ready,failed,version,self.err]
     def present(self,rows):
-        from . import research as rs
+        from . import research as rs, removal
 
         with self.db() as c:
             store={r['id']:r for r in c.execute('select * from research24')}
+            blocked=removal.hidden(c)
             titles={r['source']:title(r) for r in c.execute("select source,title,substr(body,1,500) as body from sources join papers using(id)")}
         cfg=self.mem.config() if self.mem else {'watch':False}
         for row in rows:
             rec=store.get(row['id'])
+            row['refs']={key:t for key,t in row['refs'].items() if not blocked(key,t)}
             cards=json.loads(rec['cards']) if rec else []
             feed=json.loads(rec['feed']) if rec and cfg['watch'] else []
             def ordered(seq):
                 res=[]
-                for j,x in enumerate(seq):
+                for j,x in enumerate(removal.visible_cards(seq,blocked)):
                     if rs.code(x) in titles:x['title']=titles[rs.code(x)]
                     val,label,skip=self.mem.signal(rs.feature(x),rs.code(x),detail=True) if self.mem else (0,'',False)
                     if skip:continue
