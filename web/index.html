@@ -32,7 +32,7 @@
 </dialog>
 <script>/*STRATA*/</script>
 <script>
-let api,data,config,sel='',tab=0,scene,nodes={},graphDirty=false,version='original',zoom=1,night=false,shelf=false,observer,epoch=0,nt,active=new Set,positions={}
+let api,data,config,sel='',tab=0,scene,nodes={},graphDirty=false,version='original',zoom=1,night=false,shelf=false,pageBuffer,epoch=0,nt,active=new Set,positions={}
 const $=id=>document.getElementById(id),e=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;'),cur=()=>data.rows.find(r=>r.id===sel)
 function msg(t){$('toast').textContent=t;clearTimeout(nt);nt=setTimeout(()=>$('toast').textContent='',5200)}
 window.onunhandledrejection=x=>msg(String(x.reason.message||x.reason).slice(0,150))
@@ -160,7 +160,7 @@ async function go(t,book=null){
  clearBox();shelf=false
  readerLeaving();disposeBoard()
  if(book){sel=book.id;version=book.v||lastVersions[sel]||'original'}
- observer?.disconnect()
+ pageBuffer?.dispose();pageBuffer=null
  const turn=++epoch
  tab=t
  document.querySelectorAll('aside>button:not(.gear,.toneSwitch)').forEach((b,i)=>b.classList.toggle('on',[0,1,3,2][i]===t))
@@ -328,21 +328,26 @@ function reader(){
 function toggleShelf(){shelf=!shelf;$('shelf').style.display=shelf?'flex':'none'}
 let lastVersions={}
 function switchVersion(v){readerLeaving();clearBox();lastVersions[sel]=v;version=v;$('ver').value=v;draw()}
-function scale(d){clearTimeout(wheelJob);zoom=d?Math.min(2.5,Math.max(.45,zoom+d)):1;draw()}
+function scale(d){zoomPaper(d?zoom+d:1)}
 function scrollPage(n){let area=$('pages'),p=area.children[Math.min(area.children.length-1,Math.max(0,n))];if(p)area.scrollTop+=p.getBoundingClientRect().top-area.getBoundingClientRect().top-12}
 function jump(d){scrollPage((positions[sel]||0)+d)}
 async function draw(){
- let id=sel,v=version,k=++epoch,area=$('pages'),start=positions[id]||0,prior=readY[id]
- clearBox();observer?.disconnect()
- let sizes=await api.pages(id,v);if(epoch!=k)return
- let w=Math.round((area.clientWidth-38)*zoom);$('scale').textContent=zoom==1?'适宽':Math.round(zoom*100)+'%';$('total').textContent='/ '+sizes.length
- area.innerHTML=sizes.map(([a,b],i)=>`<div class="sheet" data-i="${i}" data-label="第 ${i+1} 页" style="width:${w}px;height:${Math.round(w*b/a)}px"><div class="base" data-label="第 ${i+1} 页"></div></div>`).join('')
- area.dataset.paper=id;area.dataset.version=v;paintMarks();let rows=Array.from(area.children),running=0,queue=[]
- function pump(){while(k==epoch&&running<2&&queue.length){let el=queue.shift();if(!el.seen||el.loading||el.firstElementChild.firstChild)continue
- el.loading=true;running++;api.render_page(id,v,+el.dataset.i,Math.round(w*Math.max(1.6,devicePixelRatio))).then(url=>{if(k==epoch&&el.seen){let im=new Image;im.src=url;el.firstElementChild.replaceChildren(im)}}).catch(()=>el.firstElementChild.dataset.label='加载失败').finally(()=>{el.loading=false;running--;pump()})}}
- observer=new IntersectionObserver(entries=>{if(k!=epoch)return
- for(let x of entries){let el=x.target;el.seen=x.isIntersecting;if(el.seen)queue.push(el);else el.firstElementChild.replaceChildren()}pump()},{root:area,rootMargin:'700px 0px'})
- rows.forEach(el=>observer.observe(el))
+ const area=$('pages'),id=sel,v=version
+ if(!area)return
+ clearBox()
+ if(pageBuffer&&area.dataset.paper===id&&area.dataset.version===v){
+  pageBuffer.resize()
+  paintMarks()
+  return
+ }
+ pageBuffer?.dispose();pageBuffer=null
+ area.replaceChildren()
+ const k=++epoch,start=positions[id]||0,prior=readY[id]
+ const sizes=await api.pages(id,v)
+ if(epoch!==k||area!==$('pages'))return
+ pageBuffer=createPageBuffer(area,id,v,sizes)
+ const rows=area.children
+ paintMarks()
  area.onscroll=()=>{if(k!=epoch)return;let lo=0,hi=rows.length-1,y=area.getBoundingClientRect().top+area.clientHeight*.32;while(lo<hi){let m=(lo+hi)>>1;if(rows[m].getBoundingClientRect().bottom<y)lo=m+1;else hi=m}positions[id]=lo;readY[id]=pointAt()[1];trackStage();positionChanged();if(document.activeElement!=$('page'))$('page').value=lo+1}
  if(prior==null)scrollPage(start);else seek(start,prior);area.onscroll();area.focus({preventScroll:true})
 }

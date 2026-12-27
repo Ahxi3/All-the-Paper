@@ -108,32 +108,112 @@ async function registerPlugin(k,b,control){
   updatePluginButtons()
  }
 }
-let wheelJob
+function createPageBuffer(area,id,v,sizes){
+ const nearby=new Set(),loading=new Set()
+ let disposed=false,settle=0,pixels
+ function layout(){
+  const w=Math.max(1,Math.round((area.clientWidth-38)*zoom))
+  area.style.setProperty('--sheet-width',w+'px')
+  $('scale').textContent=zoom===1?'适宽':Math.round(zoom*100)+'%'
+  pixels=Math.round(w*Math.max(1.6,devicePixelRatio))
+ }
+ area.dataset.paper=id
+ area.dataset.version=v
+ $('total').textContent='/ '+sizes.length
+ layout()
+ area.innerHTML=sizes.map(([w,h],i)=>`<div class="sheet" data-i="${i}" data-label="第 ${i+1} 页" style="--page-ratio:${h/w}"><div class="base" data-label="第 ${i+1} 页"></div></div>`).join('')
+
+ async function render(row,width){
+  const base=row.firstElementChild
+  // A late result can fill an empty page, but never replace a newer zoom level.
+  const usable=()=>!disposed&&nearby.has(row)&&(pixels===width||!base.firstChild)
+  try{
+   const url=await api.render_page(id,v,+row.dataset.i,width)
+   if(!usable())return
+   const back=new Image()
+   back.src=url
+   await back.decode()
+   if(!usable())return
+   base.replaceChildren(back)
+   row.rendered=width
+  }catch{
+   if(!disposed&&nearby.has(row)&&pixels===width){
+    row.failed=width
+    if(!base.firstChild)base.dataset.label='加载失败'
+   }
+  }finally{
+   loading.delete(row)
+   pump()
+  }
+ }
+ function pump(){
+  if(disposed||loading.size>=2)return
+  const current=positions[id]||0
+  const wanted=[...nearby].filter(row=>!loading.has(row)&&row.failed!==pixels&&
+   (!row.rendered||(!settle&&row.rendered!==pixels)))
+  wanted.sort((a,b)=>Math.abs(a.dataset.i-current)-Math.abs(b.dataset.i-current))
+  for(const row of wanted.slice(0,2-loading.size)){
+   loading.add(row)
+   render(row,pixels)
+  }
+ }
+ const observer=new IntersectionObserver(entries=>{
+  if(disposed)return
+  for(const entry of entries){
+   const row=entry.target
+   if(entry.isIntersecting)nearby.add(row)
+   else if(nearby.delete(row)){
+    row.firstElementChild.replaceChildren()
+    row.firstElementChild.dataset.label=row.dataset.label
+    row.rendered=row.failed=0
+   }
+  }
+  pump()
+ },{root:area,rootMargin:'700px 0px'})
+ for(const row of area.children)observer.observe(row)
+
+ function resize(pointer){
+  const row=pointer?.target.closest('.sheet')||area.children[positions[id]||0]||area.firstElementChild
+  if(!row)return
+  const view=area.getBoundingClientRect(),before=row.getBoundingClientRect()
+  const x=pointer?.clientX??(view.left+area.clientWidth/2)
+  const y=pointer?.clientY??(view.top+area.clientHeight*.32)
+  const u=(x-before.left)/before.width,t=(y-before.top)/before.height
+  layout()
+  const after=row.getBoundingClientRect()
+  area.scrollLeft+=after.left+u*after.width-x
+  area.scrollTop+=after.top+t*after.height-y
+  area.onscroll?.()
+  clearTimeout(settle)
+  settle=setTimeout(()=>{
+   settle=0
+   for(const page of nearby)page.failed=0
+   pump()
+   paintMarks()
+  },150)
+ }
+ function dispose(){
+  disposed=true
+  clearTimeout(settle)
+  observer.disconnect()
+  nearby.clear()
+  area.onscroll=null
+ }
+ return {resize,dispose}
+}
+function zoomPaper(next,pointer){
+ next=clamp(next,.45,2.5)
+ if(next===zoom)return
+ zoom=next
+ clearBox()
+ pageBuffer?.resize(pointer)
+}
 document.addEventListener('wheel',ev=>{
  const a=$('pages')
  if(!a||!(ev.ctrlKey||ev.metaKey)||!a.contains(ev.target)||!ev.deltaY)return
  ev.preventDefault();ev.stopPropagation()
- const row=ev.target.closest('.sheet')||a.children[positions[sel]||0]
- if(!row)return
- const r=row.getBoundingClientRect(),idx=+row.dataset.i
- const x=(ev.clientX-r.left)/r.width,y=(ev.clientY-r.top)/r.height
- const next=clamp(zoom*Math.exp(-Math.sign(ev.deltaY)*Math.min(.18,Math.abs(ev.deltaY)*(ev.deltaMode ? .075 : .0015))),.45,2.5)
- if(zoom===next)return
- zoom=next
- const w=Math.round((a.clientWidth-38)*zoom)
- for(const p of a.children){
-   const h=parseFloat(p.style.height)/parseFloat(p.style.width)*w
-   p.style.width=w+'px';p.style.height=h+'px'
- }
- function anchor(){
-   if(a!==$('pages')||!a.children[idx])return
-   let n=a.children[idx].getBoundingClientRect()
-   a.scrollLeft+=n.left+x*n.width-ev.clientX;a.scrollTop+=n.top+y*n.height-ev.clientY
- }
- anchor();a.onscroll?.();$('scale').textContent=Math.round(zoom*100)+'%'
- clearTimeout(wheelJob)
- const last=epoch
- wheelJob=setTimeout(()=>{if(epoch===last&&a===$('pages'))draw().then(anchor)},190)
+ const step=Math.min(.18,Math.abs(ev.deltaY)*(ev.deltaMode ? .075 : .0015))
+ zoomPaper(zoom*Math.exp(-Math.sign(ev.deltaY)*step),ev)
 },{passive:false,capture:true})
 const sizeGripControl=$('resizeGrip')
 sizeGripControl.onpointerdown=ev=>{

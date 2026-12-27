@@ -46,7 +46,8 @@
 #studyBody .preview{display:block;max-height:160px;width:100%;object-fit:contain;background:#fff;border-radius:6px;margin-bottom:10px}
 #studyBody .spinning{display:inline-block;border:2px solid #405061;border-top-color:#7de1cd;width:16px;height:16px;border-radius:50%;animation:turn 1s linear infinite}
 @keyframes turn{to{transform:rotate(360deg)}}
-#pages .sheet{user-select:none;cursor:crosshair;touch-action:pan-y}
+#pages{scrollbar-gutter:stable}
+#pages .sheet{width:var(--sheet-width);height:calc(var(--sheet-width) * var(--page-ratio));user-select:none;cursor:crosshair;touch-action:pan-y}
 #pages img{pointer-events:none;-webkit-user-drag:none}
 #pages .zone{position:absolute;border:1px solid #dda022a8;background:#ffd54d35;border-radius:2px;cursor:pointer;pointer-events:none}
 #pages .zone.ai{background:#20cba02b;border-color:#12a48d9e}

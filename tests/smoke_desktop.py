@@ -36,6 +36,11 @@ def smoke():
             def make_guide(self, *args):
                 return None
 
+            def render_page(self, i, v, n, width):
+                if n == 1:
+                    time.sleep(.12)  # Keep the replacement pending for several frames.
+                return super().render_page(i, v, n, width)
+
         app.discovery_queue.err = "offline test"
         api = Demo()
         win = app.window = app.webview.create_window(
@@ -163,9 +168,42 @@ def smoke():
                 assert len(replies)==len(calls) and all(not r.get('isError') for r in replies), replies
                 check('data.rows[0].title==="Complete sample title"')
                 check('tab===2 && $("page").value==="2" && studyData.marks.length===1 && !!data.pins[sel]')
-                check('!!document.querySelector("#pages img")?.naturalWidth')
-                win.evaluate_js('document.querySelector(".sheet").dispatchEvent(new WheelEvent("wheel",{ctrlKey:true,deltaY:-120,bubbles:true,cancelable:true}));void 0')
-                check('zoom>1')
+                check('!!$("pages").children[1]?.querySelector(".base img")?.naturalWidth')
+                win.evaluate_js("""(()=>{
+                    const sheet=()=>$('pages').children[1], image=()=>sheet()?.querySelector('.base img')
+                    const probe=window.zoomProbe={image,last:image(),width:sheet().clientWidth,blank:false}
+                    probe.observer=new MutationObserver(()=>{
+                        const img=image()
+                        if(!img?.complete||!img.naturalWidth)probe.blank=true
+                    })
+                    probe.observer.observe($('pages'),{subtree:true,childList:true,attributeFilter:['src']})
+                    probe.replaced=direction=>{
+                        const img=image()
+                        if(!img?.complete||!img.naturalWidth||img===probe.last)return false
+                        if((img.naturalWidth-probe.last.naturalWidth)*direction<0)return false
+                        probe.last=img
+                        return true
+                    }
+                    probe.wheel=deltaY=>{
+                        const area=$('pages'),box=area.getBoundingClientRect()
+                        sheet().dispatchEvent(new WheelEvent('wheel',{
+                            ctrlKey:true,deltaY,bubbles:true,cancelable:true,
+                            clientX:box.left+area.clientWidth/2,clientY:box.top+area.clientHeight/2
+                        }))
+                    }
+                    $('scale').nextElementSibling.click()
+                })()""")
+                check('zoom>1 && zoomProbe.image()?.clientWidth>zoomProbe.width && zoomProbe.replaced(1)')
+                win.evaluate_js('$("scale").previousElementSibling.click();$("scale").previousElementSibling.click();void 0')
+                check('zoom<1 && zoomProbe.image()?.clientWidth<zoomProbe.width && zoomProbe.replaced(-1)')
+                win.evaluate_js('$("scale").click();void 0')
+                check('zoom===1 && zoomProbe.image()?.clientWidth===zoomProbe.width && zoomProbe.replaced(1)')
+                win.evaluate_js('zoomProbe.wheel(-120);void 0')
+                check('zoom>1 && zoomProbe.image()?.clientWidth>zoomProbe.width && zoomProbe.replaced(1)')
+                win.evaluate_js('zoomProbe.wheel(120);zoomProbe.wheel(120);void 0')
+                check('zoom<1 && zoomProbe.image()?.clientWidth<zoomProbe.width && zoomProbe.replaced(-1)')
+                assert win.evaluate_js('!zoomProbe.blank && $("page").value==="2" && !!$("pages").children[1].querySelector(".pin")')
+                win.evaluate_js('zoomProbe.observer.disconnect();delete window.zoomProbe;void 0')
                 win.evaluate_js('go(1);void 0')
                 check('!!document.querySelector(".deletePaper")')
                 win.evaluate_js('document.querySelector(".deletePaper").click();void 0')
